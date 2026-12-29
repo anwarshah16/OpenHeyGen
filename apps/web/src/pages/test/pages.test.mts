@@ -135,6 +135,15 @@ describe('scripts', () => {
   });
   it('keeps every character when splitting', () => expect(chunkSentences('Wait. ...and then?! "Yes." 好。对！')).toEqual(['Wait. ...and then?! "Yes." 好。对！']));
   it('splits full-width sentences that have no spaces', () => expect(chunkSentences('好。对！', 1)).toEqual(['好。', '对！']));
+  it('counts the words of a script written without spaces', () => {
+    const sentence = '今天天气很好，我们去公园散步。';
+    const scenes = chunkSentences(sentence.repeat(30));
+    expect(scenes.length).toBeGreaterThan(1);
+    expect(scenes.join('')).toBe(sentence.repeat(30));
+    expect(scenes.every((scene) => scene.endsWith('。'))).toBe(true);
+    const subtitles = Array.from({ length: 30 }, (_, i) => `00:${10 + i}.000 --> 00:${11 + i}.000\n${sentence}`);
+    expect(parseScript(subtitles.join('\n\n'), 'a.vtt').length).toBeGreaterThan(1);
+  });
   it('reads subtitle character codes as characters', () => {
     expect(parseScript('WEBVTT\n\n00:01.000 --> 00:02.000\nTom &amp; Jerry&nbsp;&#39;live&#x27; &lt;now&gt; &unknown;', 'a.vtt')).toEqual(["Tom & Jerry 'live' <now> &unknown;"]);
   });

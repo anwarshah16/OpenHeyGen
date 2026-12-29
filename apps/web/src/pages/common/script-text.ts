@@ -1,4 +1,6 @@
 /** Turns pasted text and script files into one script per scene. */
+import { tokenize } from '@openheygen/studio-core';
+
 const WORDS_PER_SCENE = 70;
 /** A full stop ends a sentence only before a space, so "3.5" and "example.com" stay whole. Full-width marks need none. */
 const SENTENCE = /[^]*?(?:[.!?]+["'”’)]*(?=\s|$)|[。！？]+["'”’)」』）]*|$)\s*/g;
@@ -16,7 +18,7 @@ export function paragraphs(text: string): string[] {
 export function chunkSentences(text: string, maxWords = WORDS_PER_SCENE): string[] {
   const out: string[] = []; let current = ''; let count = 0;
   for (const sentence of text.match(SENTENCE) ?? []) {
-    const words = sentence.trim().split(/\s+/).filter(Boolean).length;
+    const words = tokenize(sentence).length;
     if (count && count + words > maxWords) { out.push(current.trim()); current = ''; count = 0; }
     current += sentence; count += words;
   }
