@@ -13,6 +13,8 @@ for (const width of [390, 1440]) test('edit and reopen a narrated picture at ' +
   await button(page, 'Undo').click();
   await expect(page.getByLabel('Show waveform')).toBeChecked();
   await button(page, 'Redo').click();
+  // The player can only be moved once it has read the recording.
+  await expect.poll(() => page.locator('.ht-preview audio').evaluate(a => a.readyState)).toBeGreaterThanOrEqual(1);
   await page.locator('.ht-preview audio').evaluate(audio => { audio.currentTime = .25; });
   await expect.poll(() => page.locator('.ht-preview audio').evaluate(a => a.currentTime)).toBeCloseTo(.25, 1);
   await button(page, 'Save draft').click();

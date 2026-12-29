@@ -1,5 +1,6 @@
 import { button, expect, test } from './fixtures.mjs';
-test.use({launchOptions:{args:['--use-fake-device-for-media-stream']}});
+// Chrome supplies a virtual camera and accepts the permission request, because the headless browser has no prompt.
+test.use({launchOptions:{args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']}});
 
 for (const width of [1440,390]) {
   test('guide-based picker shares favorites, view, search and assigned voice at '+width, async ({page}) => {
@@ -76,7 +77,10 @@ test.describe('camera capture with a browser video device',()=>{
   });
 });
 test('denied camera offers an upload',async({page})=>{
+  await page.addInitScript(()=>{
+    navigator.mediaDevices.getUserMedia=async()=>{throw new DOMException('No permission','NotAllowedError');};
+  });
   await page.goto('./#/avatars?new=camera');
   await button(page,'Start camera').click();
-  await expect(page.getByRole('alert')).toContainText('upload a photo');
+  await expect(page.getByRole('alert')).toContainText('Allow camera access in your browser or upload a photo.');
 });

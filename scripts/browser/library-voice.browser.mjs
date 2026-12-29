@@ -32,6 +32,8 @@ for (const width of [1440, 390]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     await button(list, 'Use Michael in a new video').click();
     await expect(page).toHaveURL(/#\/studio\//);
+    // An empty scene offers ways to start a script. Its voice shows once there are words.
+    await page.locator('textarea.ed-text').fill('Good morning.');
     await expect(button(page, 'Michael').first()).toBeVisible();
   });
 }
