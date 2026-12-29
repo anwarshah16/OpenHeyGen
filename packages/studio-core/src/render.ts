@@ -497,6 +497,7 @@ export async function renderProject({ store, project, signal, onProgress, format
         canvas, mode, durationSec, signal, onProgress,
         mix: (a) => player.mix(a), draw: (sec) => player.drawExportFrame(sec),
       });
+      await checkReferences(store, references(project));
       onProgress?.(1);
       return { blob, mimeType: blob.type, durationSec };
     } finally { player.destroy(); }

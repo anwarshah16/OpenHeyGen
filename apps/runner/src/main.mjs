@@ -30,7 +30,8 @@ try {
   say('\nPress Ctrl+C to stop.');
 
   let stopping = false;
-  for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => {
+  // SIGHUP is what closing the terminal window sends.
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => {
     if (stopping) return;
     stopping = true; say('Stopping and removing temporary files.');
     runner.close().finally(() => process.exit(0));

@@ -1,0 +1,18 @@
+.ed-cover { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+.ed-cover .input { min-width: 0; }
+.ed-cover-preview {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  height: clamp(140px, 42dvh, 400px);
+  padding: 8px;
+  background: var(--surface-2);
+  border-radius: var(--r-m);
+  overflow: hidden;
+  color: var(--ink-2);
+}
+.ed-cover-preview img { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+.ed-cover-preview:has(.notice) { height: auto; min-height: 120px; grid-template-rows: auto; }
+.ed-cover-time { font-variant-numeric: tabular-nums; font-weight: 500; }
+.ed-cover .slider { margin: 0; min-height: 24px; }
+.ed-cover p { margin: 0; }

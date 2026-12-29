@@ -7,7 +7,7 @@ import { useToolDraft } from '../../pages/common/tool-draft.ts';
 import { inspect, useUrl, type Media } from '../common/files.tsx';
 import { DraftBar, Example, useVideoInput } from '../common/media-draft.tsx';
 import { bindChoices } from './control.js';
-import { preparePlayer, playerFile, questionTime, goals, timings, type Choice, type PlayerData } from './export.ts';
+import { preparePlayer, playerFile, questionTime, goals, reached, timings, type Choice, type Next, type NextSteps, type PlayerData } from './export.ts';
 import { Drop } from '../common/float.tsx';
 import { Pic, Switch } from '../common/parts.tsx';
 import { AppPage } from '../frame.tsx';
@@ -27,7 +27,9 @@ function Preview({data}:{data:PlayerData}) {
   </div>;
 }
 
-type Branch = Choice & { video?: Pick<Media, 'name' | 'blob'> };
+type Video = Pick<Media, 'name' | 'blob'>;
+type Branch = Choice & { video?: Video };
+type Step = Next & { video?: Video };
 interface Document {
   media?: Media;
   ask: string;
@@ -35,6 +37,8 @@ interface Document {
   second: number;
   side: string;
   list: Branch[];
+  /** Older drafts do not have it. */
+  next?: NextSteps<Step>;
 }
 
 function UploadBranch({choose}: {choose: (media: Media) => void}) {
@@ -44,6 +48,28 @@ function UploadBranch({choose}: {choose: (media: Media) => void}) {
     <button className="md-btn" type="button" onClick={file.choose}>Upload a branch video</button>
   </div>;
 }
+function PickVideo({label, value, videos, assets, choose}: {
+  label: string;
+  value?: string;
+  videos: Map<string, Video>;
+  assets?: { id: string; name: string; blob: Blob }[];
+  choose: (picked: { assetId: string; video?: Video }) => void;
+}) {
+  return <>
+    <select className="input" aria-label={label} value={value??''} onChange={e=>{
+      const assetId = e.target.value;
+      const video = videos.get(assetId) ?? assets?.find(asset=>asset.id===assetId);
+      choose({assetId,video:video && {name:video.name,blob:video.blob}});
+    }}>
+      <option value="">Choose a library video</option>
+      {[...videos].filter(([id])=>!assets?.some(asset=>asset.id===id)).map(([id,video])=>
+        <option key={id} value={id}>{video.name} · In this draft</option>)}
+      {assets?.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}
+    </select>
+    <UploadBranch choose={({name,blob})=>choose({assetId:crypto.randomUUID(),video:{name,blob}})}/>
+    {value && assets && !videos.has(value) && <p role="alert">The saved video is missing. Choose another video.</p>}
+  </>;
+}
 const initial: Document = {
   ask: 'What would you like to see next?', when: timings[2]!, second: 0, side: 'Bottom',
   list: [{ id:1, text:'Watch again', goal:goals[0]!, time:0 }, { id:2, text:'Finish', goal:goals[3]! }],
@@ -51,12 +77,18 @@ const initial: Document = {
 
 export default function InteractiveScreen() {
   const draft = useToolDraft('viewer-choices', initial);
-  const { media, ask, when, second, side, list } = draft.value;
+  const { media, ask, when, second, side, list, next = {} } = draft.value;
   const field = useRef('');
   const edit = (patch: Partial<Document>, key = '') => {
     const update = key && field.current === key && !draft.saved && !draft.canRedo ? draft.replace : draft.set;
     field.current = key;
-    update(old => ({ ...old, ...patch }));
+    update(old => {
+      const doc = { ...old, ...patch };
+      if (!doc.next) return doc;
+      // The buttons of a video that no button leads to any more go with it. Undo brings them back.
+      const ids = reached(doc.list, doc.next);
+      return { ...doc, next: Object.fromEntries(Object.entries(doc.next).filter(([id]) => ids.includes(id))) };
+    });
   };
   const file = useVideoInput(media => edit({media}));
   const task = useTask();
@@ -69,22 +101,26 @@ export default function InteractiveScreen() {
   useEffect(() => { if (player && player.doc !== draft.value) setPlayer(undefined); }, [player,draft.value]);
   // Old drafts stored only library IDs. Keep a private copy of each active branch on the next save.
   const snapshot = () => {
-    const resolved = list.map(choice => {
-      if (choice.goal !== 'Another video' || !choice.assetId || choice.video) return choice;
+    const keep = <T extends Branch | Step>(choice: T): T => {
+      if (!choice.assetId || choice.video) return choice;
       const asset = assets?.find(item => item.id === choice.assetId);
       return asset ? {...choice, video: {blob:asset.blob, name:asset.name}} : choice;
-    });
-    return resolved.some((choice,i) => choice !== list[i]) ? {...draft.value, list:resolved} : draft.value;
+    };
+    const resolved = list.map(choice => choice.goal === 'Another video' ? keep(choice) : choice);
+    const later = Object.entries(next).map(([id,steps]) => [id, steps.map(keep)] as const);
+    return resolved.some((choice,i) => choice !== list[i]) || later.some(([id,steps]) => steps.some((step,i) => step !== next[id]![i]))
+      ? {...draft.value, list:resolved, next:Object.fromEntries(later)} : draft.value;
   };
-  const videos = new Map<string, NonNullable<Branch['video']>>();
-  for (const choice of list) {
-    if (choice.goal !== 'Another video' || !choice.assetId) continue;
-    const video = choice.video ?? assets?.find(asset => asset.id === choice.assetId);
-    if (video) videos.set(choice.assetId, video);
+  const branches = reached(list, next);
+  const videos = new Map<string, Video>();
+  for (const {assetId, video:own} of [...list.filter(c => c.goal === 'Another video'), ...branches.flatMap(id => next[id] ?? [])]) {
+    if (!assetId || videos.has(assetId)) continue;
+    const video = own ?? assets?.find(asset => asset.id === assetId);
+    if (video) videos.set(assetId, video);
   }
   const bytes = [...videos.values()].reduce((n,video) => n + video.blob.size, media?.blob.size ?? 0);
   const oversized = bytes > 100 * 1024 ** 2;
-  const missingBranch = list.some(c => c.goal === 'Another video' && c.assetId && !videos.has(c.assetId));
+  const missingBranch = branches.some(id => !videos.has(id));
   const mode = timings.indexOf(when);
   const duration = media?.seconds ?? 0;
   const at = duration ? questionTime(duration,mode,Math.max(0,Math.min(second,duration))) : 0;
@@ -104,12 +140,13 @@ export default function InteractiveScreen() {
       await inspect(branch.blob, branch.name);
       signal.throwIfAborted();
       return branch.blob;
-    }, second, signal);
+    }, second, signal, next);
     signal.throwIfAborted();
     setPlayer({data,blob:playerFile(data),doc:draft.value});
   });
   const change = (id: number, part: Partial<Branch>, key = '') =>
     edit({list:list.map(c=>c.id===id ? {...c,...part} : c)}, key && id+'-'+key);
+  const setSteps = (video: string, steps: Step[], key = '') => edit({next:{...next,[video]:steps}}, key);
   if (!draft.ready) return <p role="status">Opening your edits…</p>;
   return <AppPage title="Viewer choices" className="md">
     <p className="md-sub">Pause a video for a question and let viewers choose what to play or open next.</p>
@@ -154,20 +191,8 @@ export default function InteractiveScreen() {
             value={c.address??''} onChange={e=>change(c.id,{address:e.target.value},'address')}/>}
           {c.goal==='Next part' && <label>Jump to second <input type="number" min={0} max={duration || undefined} step=".1" className="input"
             value={c.time??0} onChange={e=>change(c.id,{time:Number(e.target.value)},'time')}/></label>}
-          {c.goal==='Another video' && <>
-            <select className="input" aria-label="Next video" value={c.assetId??''} onChange={e=>{
-              const assetId = e.target.value;
-              const video = videos.get(assetId) ?? assets?.find(asset=>asset.id===assetId);
-              change(c.id,{assetId,video:video && {name:video.name,blob:video.blob}});
-            }}>
-              <option value="">Choose a library video</option>
-              {[...videos].filter(([id])=>!assets?.some(asset=>asset.id===id)).map(([id,video])=>
-                <option key={id} value={id}>{video.name} · In this draft</option>)}
-              {assets?.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}
-            </select>
-            <UploadBranch choose={({name,blob})=>change(c.id,{assetId:crypto.randomUUID(),video:{name,blob}})}/>
-            {c.assetId && assets && !videos.has(c.assetId) && <p role="alert">The saved video is missing. Choose another video.</p>}
-          </>}
+          {c.goal==='Another video' && <PickVideo label="Next video" value={c.assetId} videos={videos} assets={assets}
+            choose={picked=>change(c.id,picked)}/>}
         </li>)}</ul>
         <div className="iv-foot">
           <button type="button" className="md-btn" disabled={list.length===4}
@@ -176,6 +201,30 @@ export default function InteractiveScreen() {
           </button>
           <button disabled={!media || oversized || missingBranch} onClick={()=>void create()} className="md-dark">Create player</button>
         </div>
+        {branches.length>0 && <div className="iv-next">
+          <h2>When a branch video ends</h2>
+          <p>Viewers can always watch it again or start over. Add buttons to lead them to more videos.</p>
+          {branches.map(id=>{
+            const name = videos.get(id)?.name ?? 'Missing video';
+            const steps = next[id] ?? [];
+            const set = (step: number, part: Partial<Step>, key = '') =>
+              setSteps(id, steps.map(s=>s.id===step ? {...s,...part} : s), key && id+'-'+step+'-'+key);
+            return <section key={id} aria-label={'After '+name}>
+              <h3>After {name}</h3>
+              <ul>{steps.map((s,i)=><li key={s.id}>
+                <div className="md-box"><input type="text" aria-label={'Text of button '+(i+1)+' after '+name} placeholder="Text on the button"
+                  maxLength={40} value={s.text} onChange={e=>set(s.id,{text:e.target.value},'text')}/></div>
+                <button type="button" className="md-btn md-round" aria-label={'Remove button '+(i+1)+' after '+name}
+                  onClick={()=>setSteps(id,steps.filter(o=>o.id!==s.id))}><Trash2 size={16} aria-hidden="true"/></button>
+                <PickVideo label={'Video of button '+(i+1)+' after '+name} value={s.assetId} videos={videos} assets={assets} choose={picked=>set(s.id,picked)}/>
+              </li>)}</ul>
+              <button type="button" className="md-btn" aria-label={'Add a button after '+name} disabled={steps.length===4}
+                onClick={()=>setSteps(id,[...steps,{id:Math.max(0,...steps.map(s=>s.id))+1,text:''}])}>
+                <Plus size={14} aria-hidden="true"/>Add a button
+              </button>
+            </section>;
+          })}
+        </div>}
         {oversized && <p role="alert">These videos exceed 100 MB together. Choose smaller files to create a player.</p>}
       </section>
     </fieldset>

@@ -385,7 +385,7 @@ function Translator({
             <label>
               Speaking speed
               <select className="input" value={speed || ''} onChange={(e) => patch({ speed: Number(e.target.value) })}>
-                <option value="">Use voice speed</option>
+                <option value="">Keep scene speeds</option>
                 {[0.75, 1, 1.25, 1.5].map((v) => (
                   <option key={v} value={v}>
                     {v}×

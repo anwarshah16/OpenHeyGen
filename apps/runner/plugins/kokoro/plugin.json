@@ -1,0 +1,61 @@
+{
+  "id": "kokoro",
+  "name": "Offline voices (Kokoro)",
+  "version": "0.1.0",
+  "contract": 1,
+  "stage": "voice",
+  "gpu": false,
+  "probe": { "command": "node", "args": ["{pluginDir}/speak.mjs", "check"] },
+  "run": {
+    "type": "command",
+    "command": "node",
+    "args": ["{pluginDir}/speak.mjs", "{voice}", "{speed}", "{textFile}", "{output}"],
+    "failureMessages": {
+      "1": "The offline voices stopped because of a fault. Stop the runner, run \"npm run voices\" to repair them, then start it again.",
+      "2": "The offline voices are not set up yet. To add them, run: npm run voices",
+      "3": "Some files of the offline voices are missing or damaged. Stop the runner, run \"npm run voices\" to repair them, then start it again.",
+      "4": "These voices read English. Write words in another alphabet and unusual signs the way they are spoken in English, or pick another voice.",
+      "5": "There are no words in this text.",
+      "6": "The speech engine could not start. On Windows, install the Microsoft Visual C++ runtime. On Linux, a system library is missing or too old. Then run \"npm run voices\".",
+      "7": "The voice left out a part of this text. Change its wording a little, or pick another voice.",
+      "8": "Choose one of the offline voices and a speed from 0.5 to 2."
+    }
+  },
+  "voices": [
+    { "id": "af_heart", "name": "Heart", "language": "en-US", "gender": "female" },
+    { "id": "af_bella", "name": "Bella", "language": "en-US", "gender": "female" },
+    { "id": "bf_emma", "name": "Emma", "language": "en-GB", "gender": "female" },
+    { "id": "bm_george", "name": "George", "language": "en-GB", "gender": "male" },
+    { "id": "am_michael", "name": "Michael", "language": "en-US", "gender": "male" },
+    { "id": "am_fenrir", "name": "Fenrir", "language": "en-US", "gender": "male" },
+    { "id": "am_puck", "name": "Puck", "language": "en-US", "gender": "male" },
+    { "id": "af_nicole", "name": "Nicole", "language": "en-US", "gender": "female" },
+    { "id": "af_aoede", "name": "Aoede", "language": "en-US", "gender": "female" },
+    { "id": "af_kore", "name": "Kore", "language": "en-US", "gender": "female" },
+    { "id": "af_sarah", "name": "Sarah", "language": "en-US", "gender": "female" },
+    { "id": "af_alloy", "name": "Alloy", "language": "en-US", "gender": "female" },
+    { "id": "af_nova", "name": "Nova", "language": "en-US", "gender": "female" },
+    { "id": "af_sky", "name": "Sky", "language": "en-US", "gender": "female" },
+    { "id": "af_jessica", "name": "Jessica", "language": "en-US", "gender": "female" },
+    { "id": "af_river", "name": "River", "language": "en-US", "gender": "female" },
+    { "id": "am_echo", "name": "Echo", "language": "en-US", "gender": "male" },
+    { "id": "am_eric", "name": "Eric", "language": "en-US", "gender": "male" },
+    { "id": "am_liam", "name": "Liam", "language": "en-US", "gender": "male" },
+    { "id": "am_onyx", "name": "Onyx", "language": "en-US", "gender": "male" },
+    { "id": "am_adam", "name": "Adam", "language": "en-US", "gender": "male" },
+    { "id": "am_santa", "name": "Santa", "language": "en-US", "gender": "male" },
+    { "id": "bf_isabella", "name": "Isabella", "language": "en-GB", "gender": "female" },
+    { "id": "bf_alice", "name": "Alice", "language": "en-GB", "gender": "female" },
+    { "id": "bf_lily", "name": "Lily", "language": "en-GB", "gender": "female" },
+    { "id": "bm_fable", "name": "Fable", "language": "en-GB", "gender": "male" },
+    { "id": "bm_lewis", "name": "Lewis", "language": "en-GB", "gender": "male" },
+    { "id": "bm_daniel", "name": "Daniel", "language": "en-GB", "gender": "male" }
+  ],
+  "limits": { "maxChars": 2000, "timeoutSec": 600 },
+  "license": {
+    "code": "Apache-2.0 for this adapter, misaki and g2p_en. MIT for ONNX Runtime and compromise",
+    "weights": "Apache-2.0 for Kokoro-82M 1.0, its voices and the g2p_en network",
+    "commercialUse": true,
+    "verifiedFrom": "https://huggingface.co/hexgrad/Kokoro-82M, https://github.com/hexgrad/misaki, https://pypi.org/project/g2p-en, https://github.com/microsoft/onnxruntime and https://github.com/spencermountain/compromise, read 2026-12-26"
+  }
+}

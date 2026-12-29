@@ -2,20 +2,27 @@
  * Docs, read 2026-12-25: https://developers.openai.com/api/reference/resources/audio/subresources/speech/methods/create,
  * https://developers.openai.com/api/docs/guides/structured-outputs, https://developers.openai.com/api/docs/models/gpt-6-luna
  * OpenAI switches off every /audio/speech model on 2027-01-06 (https://developers.openai.com/api/docs/deprecations) and its
- * replacement does not run on this endpoint. The stage stays because compatible servers implement it.
+ * replacement does not run on this endpoint. So the voice stage refuses OpenAI's own address, and stays for compatible servers.
  */
-import type { ProviderAdapter, RunContext, ScriptStage, TranslateStage, VoiceStage } from '@openheygen/contracts';
+import { ProviderError, type ProviderAdapter, type RunContext, type ScriptStage, type TranslateStage, type VoiceStage } from '@openheygen/contracts';
 import { at, baseUrl, checked, createClient, secretFrom, setting, submit, textAt, type Client } from '../http.ts';
 
 const ID = 'openai-compatible'; export const textServiceId = ID; const NAME = 'The AI server';
 const BASE = 'https://api.openai.com/v1'; const TEXT_MODEL = 'gpt-6-luna'; const SPEECH_MODEL = 'gpt-4o-mini-tts';
 const VOICES = 'marin, cedar, alloy, ash, ballad, coral, echo, fable, nova, onyx, sage, shimmer, verse';
 const MAX_CHARS = 4096;
+const NO_SPEECH = 'OpenAI is switching off its speech models on January 6, 2027, so this app does not use them. Set the address of another server, or choose another voice source.';
+
+const address = (ctx: RunContext) => baseUrl(ID, setting(ctx, 'baseUrl', BASE));
+/** True for api.openai.com and its regional addresses, such as eu.api.openai.com. */
+const isOpenAI = (ctx: RunContext) => /(^|\.)api\.openai\.com$/.test(new URL(address(ctx)).hostname);
+/** Stops before anything is sent. */
+function needSpeech(ctx: RunContext): void { if (isOpenAI(ctx)) throw new ProviderError(ID, 'unsupported', NO_SPEECH); }
 
 function connect(ctx: RunContext): Client {
   const key = setting(ctx, 'apiKey') && secretFrom(ctx, 'apiKey', ID, 'AI server');
   return createClient({
-    id: ID, name: NAME, ctx, base: baseUrl(ID, setting(ctx, 'baseUrl', BASE)), headers: key ? { Authorization: `Bearer ${key}` } : {}, secret: key,
+    id: ID, name: NAME, ctx, base: address(ctx), headers: key ? { Authorization: `Bearer ${key}` } : {}, secret: key,
     timeoutMs: 300_000,
     unreachable: 'Could not reach the AI server. Check its address and that it is running. A server on your computer must also allow requests from this page (CORS).',
     detail: (b) => textAt(b, 'error.message') ?? textAt(b, 'error') ?? textAt(b, 'detail'),
@@ -53,8 +60,12 @@ async function askForList(ctx: RunContext, field: 'scenes' | 'texts', system: st
 const voice: VoiceStage = {
   maxChars: MAX_CHARS,
   // The API has no voice list, so the names come from the settings field.
-  listVoices: async (ctx) => [...new Set(setting(ctx, 'voices', VOICES).split(',').map((v) => v.trim()).filter(Boolean))].map((v) => ({ id: v, name: v.charAt(0).toUpperCase() + v.slice(1) })),
+  async listVoices(ctx) {
+    needSpeech(ctx);
+    return [...new Set(setting(ctx, 'voices', VOICES).split(',').map((v) => v.trim()).filter(Boolean))].map((v) => ({ id: v, name: v.charAt(0).toUpperCase() + v.slice(1) }));
+  },
   async speak({ text, voiceId, speed }, ctx) {
+    needSpeech(ctx);
     const c = connect(ctx);
     if (!text.trim()) throw c.fail('invalid-input', 'Write a script first.');
     if (text.length > MAX_CHARS) throw c.fail('invalid-input', `Shorten the script to ${MAX_CHARS} characters. It has ${text.length}.`);
@@ -95,12 +106,12 @@ const translate: TranslateStage = {
 export const openaiCompatible: ProviderAdapter = {
   manifest: {
     id: ID, name: 'OpenAI or compatible', location: 'remote', stages: ['voice', 'script', 'translate'], worksInBrowser: true,
-    tagline: 'Writes scripts, translates and speaks, using OpenAI or any server with the same API, including one on your computer.',
+    tagline: 'Writes scripts and translates, using OpenAI or any server with the same API, including one on your computer. Speech needs a server other than OpenAI.',
     credentials: [
       { key: 'apiKey', label: 'API key', secret: true, required: false, help: 'OpenAI needs one. A server on your computer may not.' },
       { key: 'baseUrl', label: 'Server address', secret: false, required: false, defaultValue: BASE, placeholder: BASE, help: 'Change this to use another server. It must allow requests from this page (CORS).' },
       { key: 'textModel', label: 'Writing model', secret: false, required: false, defaultValue: TEXT_MODEL, placeholder: TEXT_MODEL, help: 'Must support structured output.' },
-      { key: 'speechModel', label: 'Speech model', secret: false, required: false, defaultValue: SPEECH_MODEL, placeholder: SPEECH_MODEL, help: 'OpenAI switches off its speech models on January 6, 2027. After that, use another server or voice source.' },
+      { key: 'speechModel', label: 'Speech model', secret: false, required: false, defaultValue: SPEECH_MODEL, placeholder: SPEECH_MODEL, help: 'Only for other servers. OpenAI switches off its speech models on January 6, 2027, so this app does not use them.' },
       { key: 'voices', label: 'Voice names', secret: false, required: false, defaultValue: VOICES, placeholder: VOICES, help: 'Separate names with commas. Change these if your server has its own voices.' },
     ],
     dataSent: 'Your script, requests and text to translate go to the server address you set. By default that is OpenAI. Photos are not sent.',
@@ -109,8 +120,10 @@ export const openaiCompatible: ProviderAdapter = {
   check: (ctx) => checked(async () => {
     const models = at(await connect(ctx).get('/models'), 'data');
     const ids = Array.isArray(models) ? models.map((m) => textAt(m, 'id')) : [];
-    const missing = [setting(ctx, 'textModel', TEXT_MODEL), setting(ctx, 'speechModel', SPEECH_MODEL)].filter((m) => ids.length && !ids.includes(m));
-    return missing.length ? `Connected, but the server does not list ${missing.join(' or ')}. Change the model names to use those features.` : 'Connected. This does not check your balance.';
+    const noSpeech = isOpenAI(ctx); const wanted = [setting(ctx, 'textModel', TEXT_MODEL), ...(noSpeech ? [] : [setting(ctx, 'speechModel', SPEECH_MODEL)])];
+    const missing = wanted.filter((m) => ids.length && !ids.includes(m));
+    const found = missing.length ? `Connected, but the server does not list ${missing.join(' or ')}. Change the model names to use those features.` : 'Connected. This does not check your balance.';
+    return noSpeech ? `${found} For voices, use another server or voice source.` : found;
   }),
   voice, script, translate,
 };

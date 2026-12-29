@@ -25,6 +25,8 @@ const DB_MIGRATIONS: DbMigration[] = [
     } };
   },
   (db) => { db.createObjectStore('storyboards', {keyPath:'id'}); },
+  // Finds the files of a project without reading the files themselves.
+  (_db, tx) => { tx.objectStore('assets').createIndex('ownerId', 'ownerId'); },
 ];
 
 const request = <T>(req: IDBRequest<T>) => new Promise<T>((resolve, reject) => { req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error); });
@@ -82,6 +84,13 @@ export async function openStore(name = 'ov-studio', migrations: DbMigration[] = 
     return db;
   };
   const listeners = new Set<(collection: string) => void>();
+  const notify = (collection: string) => { for (const listener of [...listeners]) listener(collection); };
+  // Other tabs share the database, so they must hear about writes too.
+  const tabs = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(`${name}.changes`);
+  if (tabs) tabs.onmessage = (e: MessageEvent<string>) => notify(e.data);
+  // Node, unlike a browser, would stay running while the channel is open.
+  (tabs as { unref?(): void } | null)?.unref?.();
+  const announce = (collection: string) => { notify(collection); tabs?.postMessage(collection); };
 
   const write = async (store: CollectionName, action: (s: IDBObjectStore) => void) => {
     const tx = (await connection()).transaction(store, 'readwrite');
@@ -90,7 +99,7 @@ export async function openStore(name = 'ov-studio', migrations: DbMigration[] = 
       tx.onabort = () => reject(writeError(tx.error));
       action(tx.objectStore(store));
     });
-    for (const listener of [...listeners]) listener(store);
+    announce(store);
   };
 
   function collection<T extends { id: string; createdAt: number; updatedAt?: number }>(store: CollectionName, read: (raw: T) => T = (v) => v): Collection<T> {
@@ -140,7 +149,7 @@ export async function openStore(name = 'ov-studio', migrations: DbMigration[] = 
           }
         };
       });
-      if (changed) for (const listener of [...listeners]) listener('projects');
+      if (changed) announce('projects');
     },
     storyboards: collection<StoredBoard>('storyboards'),
     projects: collection<Project>('projects', migrateProject), avatars: collection<Avatar>('avatars'), assets,
@@ -149,6 +158,10 @@ export async function openStore(name = 'ov-studio', migrations: DbMigration[] = 
       const asset: Asset = { id: crypto.randomUUID(), kind, name: assetName, blob, ...(creative && {creative}), ...(kind === 'audio' && sound && {sound}), ...await probeMedia(kind, blob), createdAt: Date.now() };
       await assets.put(asset);
       return asset;
+    },
+    async ownedAssetIds(projectId) {
+      const index = (await connection()).transaction('assets').objectStore('assets').index('ownerId');
+      return await request(index.getAllKeys(projectId)) as string[];
     },
     subscribe(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
   };

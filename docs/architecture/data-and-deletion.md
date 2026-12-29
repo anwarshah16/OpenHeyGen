@@ -19,7 +19,7 @@ See [Provider keys](../provider-keys.md) for the distinction between a direct co
 | Action | Removed | Kept |
 | --- | --- | --- |
 | Move a project to Trash | Its entry in the active project list | The project and its media. Restore it from Trash. |
-| Permanently delete a project from Trash | The project and its unused assets, including earlier generated takes | Finished exports and files still referenced by other projects, brand kits, workflows or avatars |
+| Permanently delete a project from Trash | The project and its unused assets, including earlier recordings and generated takes | Finished exports and files still referenced by other projects, brand kits, workflows or avatars |
 | Withdraw portrait permission | Approval for new uses of that look | Previously made takes, exports and separate looks |
 | Choose **Forget what I entered** for a provider | Saved connection fields for that provider | The provider account and its API key. Revoke the key at the provider when needed. |
 | Choose **Delete all local data** in AI Sources | Local projects, exports, media, job records, avatars, brand kits and studio settings | Downloaded files, local runner files, provider uploads and copies you shared |

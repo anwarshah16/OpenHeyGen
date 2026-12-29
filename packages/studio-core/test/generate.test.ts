@@ -136,6 +136,12 @@ test('estimates add up parts and say when the cost is unknown', async () => {
   expect(estimateScene(scene, null, face, '480p').usd).toBeNull(); expect(estimateScene({ ...scene, audioAssetId: 'r' }, null, face, '480p')).toMatchObject({ usd: null, note: expect.stringContaining('$1.00') });
 });
 
+test('estimates tell the voice source its saved settings', async () => {
+  const scene = await seed(store); const { adapter } = fakeVoice().bound; const face = fakeFace({ min: 5 }).bound; const seen: unknown[] = [];
+  const voice = { credentials: { model: 'cheap' }, adapter: { ...adapter, voice: { ...adapter.voice!, estimate: (_: unknown, credentials?: Readonly<Record<string, string>>) => { seen.push(credentials); return { usd: 0, note: '' }; } } } };
+  estimateScene(scene, voice, face, '480p'); expect(seen.length).toBeGreaterThan(0); expect(seen.every((c) => (c as { model?: string } | undefined)?.model === 'cheap')).toBe(true);
+});
+
 test('export refuses missing takes, stale takes and missing consent', async () => {
   const scene = await seed(store); const take = await run({ scene, voice: fakeVoice().bound, talkingPhoto: fakeFace().bound });
   const project = (...scenes: Array<typeof scene>) => ({ ...createProject(), scenes });

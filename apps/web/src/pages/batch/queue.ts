@@ -1,7 +1,7 @@
 import type { Project } from '@openheygen/contracts';
 import { generateScene, renderProject } from '@openheygen/studio-core';
 import { resolutionFor, voiceSourceFor } from '../../editor/context.tsx';
-import { describeCost, planScenes, totalCost, type ScenePlan } from '../../editor/generate.ts';
+import { describeCost, isFatal, planScenes, totalCost, type ScenePlan } from '../../editor/generate.ts';
 import { oldJobs } from '../../editor/old-jobs.ts';
 import { changeProject, nextRevision } from '../../lib/project-change.ts';
 import type { AppServices } from '../../services.tsx';
@@ -85,7 +85,7 @@ export function runBatch(job: Job) {
       if (JSON.stringify(stored) !== JSON.stringify(project)) throw Error('The project changed in another tab. Review it before resuming.');
       signal.throwIfAborted();
     };
-    for (const {row,project:initial,scenes} of plans) {
+    for (const [at,{row,project:initial,scenes}] of plans.entries()) {
       let project = initial;
       const label = 'Video ' + (rows.indexOf(row)+1) + ' of ' + rows.length + ' · ';
       try {
@@ -116,6 +116,14 @@ export function runBatch(job: Job) {
           throw error;
         }
         fail(row,error);
+        // A wrong key or an empty balance fails every video the same way. Going on could still pay for their first steps.
+        if(isFatal(error)){
+          const rest=plans.slice(at+1);
+          for(const next of rest) next.row.status='paused';
+          batchRows.set(rows);
+          if(rest.length) failures.push(plural(rest.length,'video')+' did not start. Fix the source, then resume the batch.');
+          break;
+        }
       }
     }
     if(failures.length) throw Error(failures.join(' '));

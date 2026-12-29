@@ -11,6 +11,8 @@ import { useApp, useCollection } from '../services.tsx';
 import { useCapture } from './capture.ts';
 import { useEditor } from './context.tsx';
 import { clock } from './geometry.ts';
+import { COUNT_FROM } from './prompter.ts';
+import { Prompter, usePrompter } from './prompter.tsx';
 import { playSound, stopSound, usePlaying } from './sound.ts';
 
 const RecordingCleaner = lazy(async () => ({default:(await import('../pages/cleanup/workspace.tsx')).RecordingCleaner}));
@@ -33,7 +35,8 @@ export function useSceneAudio(scene: Scene): { upload(): void; record(): void; d
   const { store, toast } = useApp(); const { state } = useEditor(); const [recording, setRecording] = useState(false); const [ready, setReady] = useState<{ name: string; blob: Blob } | null>(null); const input = useRef<HTMLInputElement>(null);
   const attach = async (consent: Consent) => {
     if (!ready) return;
-    const asset = await store.addAsset({ kind: 'audio', ...ready }); await store.assets.put({ ...asset, consent: await bindConsent(consent,asset.blob) });
+    // The recording goes with the project, even after its scene lets go of it.
+    const asset = await store.addAsset({ kind: 'audio', ...ready }); await store.assets.put({ ...asset, consent: await bindConsent(consent,asset.blob), ownerId: state.getSnapshot().project.id });
     state.updateScene(scene.id, { audioAssetId: asset.id }); setReady(null);
   };
   return { upload: () => input.current?.click(), record: () => setRecording(true), dialogs: <>
@@ -41,7 +44,7 @@ export function useSceneAudio(scene: Scene): { upload(): void; record(): void; d
       const file = e.target.files?.[0]; e.target.value = '';
       if (file) checkAudio(file).then(() => setReady({ name: file.name, blob: file })).catch((x: unknown) => toast(messageOf(x)));
     }} />
-    <Modal title="Record narration" open={recording} onClose={() => setRecording(false)}><Recorder script={scene.script} onUse={async (blob) => { setRecording(false); setReady({ name: 'Recording', blob }); }} /></Modal>
+    <Modal title="Record narration" width={640} open={recording} onClose={() => setRecording(false)}><Recorder script={scene.script} onUse={async (blob) => { setRecording(false); setReady({ name: 'Recording', blob }); }} /></Modal>
     <Modal title="Before you use this recording" open={ready !== null} onClose={() => setReady(null)}><VoiceConsent name={ready?.name ?? ''} action="Use this recording" onAgree={attach} /></Modal>
   </> };
 }
@@ -58,7 +61,7 @@ export function RecordingPill({ scene }: { scene: Scene }) {
     await checkPermission(store,original,'derive');
     const asset = await store.addAsset({kind:'audio',blob,name});
     try {
-      await store.assets.put({...asset,consent:await bindConsent({...original.consent!,derivedFrom:original.id},blob)});
+      await store.assets.put({...asset,ownerId:state.getSnapshot().project.id,consent:await bindConsent({...original.consent!,derivedFrom:original.id},blob)});
       if (!valid()) throw Error('The source recording changed. Reopen Recording cleanup.');
       state.updateScene(scene.id,{audioAssetId:asset.id});
       clean(null);
@@ -79,7 +82,7 @@ export function RecordingPill({ scene }: { scene: Scene }) {
 }
 
 export function Recorder({ script, onUse, local = false }: { local?:boolean; script: string; onUse: (blob: Blob) => Promise<void> }) {
-  const capture = useCapture('microphone');
+  const capture = useCapture('microphone'); const prompter = usePrompter(); const reading = !!script.trim();
   const [take, review] = useState<{blob:Blob;seconds:number}>();
   const [error,setError] = useState<string>();
   const [busy,setBusy] = useState(false);
@@ -88,7 +91,7 @@ export function Recorder({ script, onUse, local = false }: { local?:boolean; scr
   const start = async () => {
     setError(undefined);
     stopSound();
-    const made = await capture.record();
+    const made = await capture.record(true, reading && prompter.settings.countdown ? COUNT_FROM : 0);
     if(!made) return;
     setBusy(true);
     try {
@@ -98,13 +101,13 @@ export function Recorder({ script, onUse, local = false }: { local?:boolean; scr
     finally { setBusy(false); }
   };
   return <>
-    {script.trim() ? <blockquote className="ed-read">{script}</blockquote> : local ? null : <p className="muted">Tip: write your script first, so you can read it here while you record.</p>}
+    {reading ? <Prompter script={script} phase={capture.active ? 'recording' : capture.busy ? 'waiting' : 'idle'} count={capture.count} {...prompter} /> : local ? null : <p className="muted">Tip: write your script first, so you can read it here while you record.</p>}
     {error || capture.error ? <Notice tone="danger">{capture.error ?? error}</Notice> : null}
     <p className="ed-clock" role="timer">{clock(capture.active ? capture.seconds : take?.seconds ?? 0)}</p>
     <div className="ed-row">
       {capture.busy ? <>
         {capture.active && <Button variant="primary" onClick={capture.finish}><Square size={15}/>Stop</Button>}
-        <Button onClick={capture.discard}>{capture.active?'Cancel recording':'Cancel request'}</Button>
+        <Button onClick={capture.discard}>{capture.active?'Cancel recording':capture.count?'Cancel countdown':'Cancel request'}</Button>
       </> : <>
         <Button variant={take?'default':'primary'} disabled={busy} onClick={()=>void start()}><Mic size={15}/>{take?'Record again':'Start recording'}</Button>
         {take && <>

@@ -70,7 +70,7 @@ The standalone image runner listens at `127.0.0.1:8789`. **Disconnect** or reloa
 
 ## Connect a voice or talking-photo model
 
-The avatar runner works with local commands and local HTTP services. A Mac can offer installed system voices. Review the [system voice restrictions](../apps/runner/README.md#what-you-get) before using them, especially for public videos. Windows and Linux need a speech plugin. Every platform needs a plugin to animate a photo with this runner.
+The avatar runner works with local commands and local HTTP services. A Mac can offer installed system voices. Review the [system voice restrictions](../apps/runner/README.md#what-you-get) before using them, especially for public videos. Windows and Linux can add [offline English voices](../apps/runner/README.md#offline-english-voices) with `npm run voices`, or use another speech plugin. Every platform needs a plugin to animate a photo with this runner.
 
 1. Install the model you intend to run. Follow the [plugin guide](../apps/runner/README.md#add-a-plugin) to copy a matching template into `apps/runner/plugins.local` and replace the `FILL_IN` values. Only install plugins you trust.
 2. From the repository root, use Node.js 22.18 or later. Run `npm ci` on a fresh checkout, then `npm run local`. The terminal lists the loaded plugins and prints an access token.

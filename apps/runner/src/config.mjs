@@ -1,5 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -41,12 +41,16 @@ export function loadConfig(argv, env = process.env, runnerDir = resolve(import.m
   try { saved = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { if (e.code !== 'ENOENT') throw new Error(`Could not read ${file}. Check that it is valid JSON.`); }
   const port = Number(values.port ?? saved.port ?? 7717);
   if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('The port must be a whole number from 1024 to 65535.');
+  if (saved.allowOrigins !== undefined && !Array.isArray(saved.allowOrigins)) throw new Error(`"allowOrigins" in ${file} must be a list, for example ["https://yourname.github.io"].`);
+  // npm start -w runs from apps/runner, so a relative path can point somewhere unexpected. Say where.
+  const plugins = values.plugins ? resolve(values.plugins) : null;
+  if (plugins && !statSync(plugins, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`There is no plugin folder at ${plugins}.`);
   const origins = [...(saved.allowOrigins ?? []), ...(values['allow-origin'] ?? [])];
   return {
     help: values.help ?? false, newToken: values['new-token'] ?? false, home, port,
     allowOrigins: [...new Set(origins.map(normaliseOrigin))],
     talkingPhoto: values['talking-photo'] ?? saved.talkingPhoto ?? null,
-    pluginRoots: [join(runnerDir, 'plugins'), values.plugins ? resolve(values.plugins) : join(runnerDir, 'plugins.local')],
+    pluginRoots: [join(runnerDir, 'plugins'), plugins ?? join(runnerDir, 'plugins.local')],
     webRoot: resolve(runnerDir, '../web/dist'),
   };
 }

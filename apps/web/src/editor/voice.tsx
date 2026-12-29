@@ -51,7 +51,7 @@ export function VoiceSample({ scene, voice, source, className = 'ed-mini' }: { s
     });
   }, [stage, voice.providerId, voice.voiceId, key, playback, cancel]);
   if (!stage || !source || directionIssue(source, voice)) return null;
-  const { name, location } = source.adapter.manifest; const { estimate: cost, make: speak } = narration(stage, voice, text, undefined, language);
+  const { name, location } = source.adapter.manifest; const { estimate: cost, make: speak } = narration(stage, voice, text, undefined, language, source.credentials);
   const play = (blob: Blob) => {
     if (stage.lab?.isRevoked?.(voice.voiceId)) {
       samples.delete(key);

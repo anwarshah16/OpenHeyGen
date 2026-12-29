@@ -73,11 +73,12 @@ export function fill(project:Project, inputs:Inputs) {
   return {...project,music:inputs.removeMusic?null:project.music,scenes:project.scenes.map((scene,index)=>{
     const bg=inputs.pictures['background:'+index];
     const script=render(scene.script);
+    const audioAssetId=inputs.removeAudio || script!==scene.script || inputs.voice ? null : scene.audioAssetId;
     return rebaseCues(scene,{
       ...scene,script,take:null,
       avatarId:inputs.avatar===undefined?scene.avatarId:inputs.avatar||null,
       voice:inputs.voice??scene.voice,
-      audioAssetId:inputs.removeAudio || script!==scene.script || inputs.voice ? null : scene.audioAssetId,
+      audioAssetId,captionTiming:audioAssetId ? scene.captionTiming : null,
       background:bg?{kind:'image',assetId:bg}:scene.background,
       elements:scene.elements.map((e,i)=>{
         if (e.type==='text') return {...e,text:render(e.text)};

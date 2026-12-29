@@ -24,7 +24,9 @@ export function resize(box: Box, handle: Handle, dx: number, dy: number, keepRat
   let h = box.h + (handle.includes('s') ? dy : handle.includes('n') ? -dy : 0);
   const edge = keepRatio && handle.length === 1;
   if (keepRatio) {
-    const wide = !edge || handle === 'e' || handle === 'w' ? w / box.w : 0; const high = !edge || handle === 'n' || handle === 's' ? h / box.h : 0;
+    // An arrow key changes one side only. The other side has not moved, so it must not hold the size back.
+    const wide = (edge ? handle === 'e' || handle === 'w' : dx !== 0 || dy === 0) ? w / box.w : 0;
+    const high = (edge ? handle === 'n' || handle === 's' : dy !== 0 || dx === 0) ? h / box.h : 0;
     const k = Math.max(wide, high, MIN_SIZE / box.w, MIN_SIZE / box.h);
     w = box.w * k; h = box.h * k;
   }

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { expect, test, vi } from 'vitest';
-import { playerFile, preparePlayer, questionTime, type Choice } from './export.ts';
+import { playerFile, preparePlayer, questionTime, reached, type Choice, type NextSteps } from './export.ts';
 import { bindChoices } from './control.js';
 
 const blob = new Blob(['video'],{type:'video/webm'});
@@ -70,6 +70,77 @@ test('custom timing pauses once, moves focus and honors the selected jump, then 
     root.querySelector<HTMLButtonElement>('[data-restart]')!.click();
     seek(2.1);
     expect(box.hidden).toBe(false);
+  } finally {
+    release();
+    root.remove();
+  }
+});
+
+const start: Choice[] = [{id:1,text:'Tour',goal:'Another video',assetId:'a'},{id:2,text:'Finish',goal:'End of the video',assetId:'old'}];
+const branch = (next: NextSteps, get = async (id: string): Promise<Blob | undefined> => new Blob([id],{type:'video/webm'})) =>
+  preparePlayer(blob,5,'Where to?','Bottom',2,start,get,0,undefined,next);
+
+test('branch videos lead on to more videos, also in a loop, and nothing out of reach is packed', async () => {
+  const next: NextSteps = {
+    a:[{id:1,text:'Kitchen',assetId:'b'}], b:[{id:1,text:'Back to the tour',assetId:'a'}],
+    old:[{id:1,text:'Secret',assetId:'c'}],
+  };
+  expect(reached(start,next)).toEqual(['a','b']);
+  const asked: string[] = [];
+  const data = await branch(next, async id => { asked.push(id); return new Blob([id],{type:'video/webm'}); });
+  expect(asked).toEqual(['a','b']);
+  expect(data.clips).toHaveLength(2);
+  expect(data.next).toEqual([[{text:'Kitchen',clip:1}],[{text:'Back to the tour',clip:0}]]);
+  expect(JSON.stringify(data)).not.toContain('Secret');
+});
+
+test('says what a later button still needs', async () => {
+  await expect(branch({a:[{id:1,text:' ',assetId:'b'}]})).rejects.toThrow(/label for each button after/);
+  await expect(branch({a:[{id:1,text:'Kitchen'}]})).rejects.toThrow(/Choose the next video/);
+  await expect(branch({a:[{id:1,text:'Kitchen',assetId:'b'}]}, async id => id==='a' ? blob : undefined)).rejects.toThrow(/missing/);
+});
+
+test('a branch video ends with its buttons, a replay and a way back to the first question', async () => {
+  const label = '<img src=x>';
+  const data = await branch({a:[{id:1,text:label,assetId:'b'}]});
+  const root = document.createElement('main');
+  root.innerHTML = '<video></video><section hidden></section><button data-restart>Restart</button><p role="alert"></p>';
+  document.body.append(root);
+  const video = root.querySelector('video')!;
+  const play = vi.spyOn(video,'play').mockResolvedValue(undefined);
+  vi.spyOn(video,'pause').mockImplementation(()=>{});
+  vi.spyOn(video,'load').mockImplementation(()=>{});
+  const box = root.querySelector('section')!;
+  const labels = () => [...box.querySelectorAll('button')].map(b=>b.textContent);
+  const press = (text: string) => [...box.querySelectorAll('button')].find(b=>b.textContent===text)!.click();
+  const end = () => video.dispatchEvent(new Event('ended'));
+  const release = bindChoices(root,data);
+  try {
+    end();
+    expect(labels()).toEqual(['Tour','Finish']);
+    press('Tour');
+    expect(video.getAttribute('src')).toBe(data.clips[0]);
+    expect(box.hidden).toBe(true);
+    end();
+    expect(box.hidden).toBe(false);
+    expect(labels()).toEqual([label,'Watch again','Start over']);
+    expect(box.querySelector('img')).toBeNull();
+    expect(document.activeElement).toBe(box.querySelector('button'));
+    video.currentTime = 3;
+    press('Watch again');
+    expect(video.currentTime).toBe(0);
+    end();
+    press(label);
+    expect(video.getAttribute('src')).toBe(data.clips[1]);
+    end();
+    expect(labels()).toEqual(['Watch again','Start over']);
+    press('Start over');
+    expect(video.getAttribute('src')).toBe(data.url);
+    expect(box.hidden).toBe(true);
+    expect(play).toHaveBeenCalledTimes(4);
+    end();
+    expect(box.querySelector('h2')!.textContent).toBe('Where to?');
+    expect(labels()).toEqual(['Tour','Finish']);
   } finally {
     release();
     root.remove();

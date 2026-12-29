@@ -1,8 +1,9 @@
 import type { Aspect } from '@openheygen/contracts';
 import { buildSrt, scriptTrack } from '@openheygen/studio-core';
 import { Button, IconButton, Modal, Notice } from '@openheygen/ui-theme';
-import { Captions, Check, CircleHelp, CloudAlert, CloudCheck, CloudUpload, Clapperboard, Copy, FileDown, Languages, Menu, MessageSquare, PanelLeft, Pencil, Redo2, Smartphone, Search, Trash2, Undo2, UserRoundPlus } from 'lucide-react';
+import { Captions, Check, CircleHelp, CloudAlert, CloudCheck, CloudUpload, Clapperboard, Copy, FileDown, Image, Languages, Menu, MessageSquare, PanelLeft, Pencil, Redo2, Smartphone, Search, Trash2, Undo2, UserRoundPlus } from 'lucide-react';
 import { lazy, Suspense, useCallback, useState } from 'react';
+import { CoverPicker } from './cover-picker.tsx';
 import { download, fileName } from '../pages/common/format.ts';
 import { duplicateProject, openNew, patchProjects } from '../pages/common/projects.ts';
 import { ASPECTS } from '../pages/common/ui.tsx';
@@ -37,7 +38,8 @@ function Title() {
 }
 
 export function TopBar({ generator, onGenerate }: { generator: Generator; onGenerate: () => void }) {
-  const { state, snap, project, player, live, problems, openTool } = useEditor(); const { store, toast } = useApp(); const kits = useCollection('brandKits');
+  const { state, snap, project, player, sceneIndex, live, problems, openTool } = useEditor(); const { store, toast } = useApp(); const kits = useCollection('brandKits');
+  const [cover, setCover] = useState<{ index: number; time: number } | null>(null);
   const [cutting, setCutting] = useState(false);
   const closeCut = useCallback(() => setCutting(false), []);
   const openCut = () => {
@@ -91,6 +93,10 @@ export function TopBar({ generator, onGenerate }: { generator: Generator; onGene
       <MenuItem icon={<Languages size={15} />} onClick={then(() => leave(`translate?project=${encodeURIComponent(project.id)}`))}>Make a translated copy</MenuItem>
       <MenuItem icon={<Captions size={15} />} onClick={then(()=>captions())}>Export captions (SRT)</MenuItem>
       <MenuItem icon={<Captions size={15} />} onClick={then(()=>captions(true))}>Export WebVTT (.vtt)</MenuItem>
+      <MenuItem icon={<Image size={15} />} onClick={then(() => {
+        player.pause();
+        setCover({ index: sceneIndex, time: player.getSnapshot().time });
+      })}>Choose cover image</MenuItem>
       <MenuItem icon={<FileDown size={15} />} onClick={then(() => setSharing(true))}>Share project file</MenuItem>
       <MenuItem icon={<UserRoundPlus size={15} />} onClick={then(() => leave('projects?invite=1'))}>Invite people</MenuItem>
       <MenuItem icon={<MessageSquare size={15} />} onClick={then(() => openTool('interactivity', 'comments'))}>Comments</MenuItem>
@@ -113,6 +119,9 @@ export function TopBar({ generator, onGenerate }: { generator: Generator; onGene
       <Timeline close={closeCut} generate={() => { closeCut(); onGenerate(); }} />
     </Suspense>}
     {find.dialog}
+    <Modal title="Choose cover image" width={680} open={cover !== null} onClose={() => setCover(null)}>
+      {cover && <CoverPicker project={project} initial={cover} />}
+    </Modal>
     <ShareDialog open={sharing} onClose={() => setSharing(false)} />
     <Modal title="Move this project to the trash?" open={deleting} onClose={() => setDeleting(false)}>
       <p>"{project.title}" waits in the trash until you restore it or delete it for ever. Videos you already exported are kept.</p>

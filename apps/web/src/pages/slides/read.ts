@@ -12,6 +12,8 @@ export interface Slide {
   pictureLeft?: boolean;
   layout?: 'left' | 'center' | 'right';
   omissions?: string[];
+  /** PowerPoint leaves this slide out of a show. */
+  hidden?: boolean;
   theme?: { colors: string[]; fonts: string[] };
 }
 export const maximum = 80;
@@ -107,9 +109,11 @@ export async function readPptx(data: Uint8Array, signal: AbortSignal, progress?:
     const notes = [...links.values()].find((p) => p.startsWith('ppt/notesSlides/'));
     const script = notes && entries[notes] ? paragraphs(xml(entries[notes])) || text : text;
     const blips = tags(doc, 'blip');
+    // A slide has room for one picture. The largest is more often the photo than the logo.
     const media = blips
-      .map((e) => links.get(relId(e, 'embed')))
-      .find((p) => p && entries[p] && /\.(png|webp|jpe?g)$/i.test(p));
+      .map((e) => links.get(relId(e, 'embed')) ?? '')
+      .filter((p) => entries[p] && /\.(png|webp|jpe?g)$/i.test(p))
+      .sort((a, b) => entries[b]!.length - entries[a]!.length)[0];
     const omissions: string[] = [];
     for (const [tag,label] of Object.entries({chart:'charts',tbl:'table layout',relIds:'diagrams',grpSp:'grouping',timing:'animations',transition:'transitions',videoFile:'videos',audioFile:'audio',oleObj:'embedded files',prstGeom:'shape styling'})) {
       if (tags(doc,tag).length) omissions.push(label);
@@ -126,7 +130,8 @@ export async function readPptx(data: Uint8Array, signal: AbortSignal, progress?:
     const skipped = blips.length - Number(Boolean(picture));
     if (skipped) omissions.push(skipped+' extra or unsupported picture'+(skipped===1?'':'s'));
     if (!text && !picture) omissions.push('all artwork');
-    slides.push({ text, script, picture, ...(omissions.length ? {omissions} : {}) });
+    const hidden = ['0', 'false'].includes(doc.documentElement.getAttribute('show') ?? '');
+    slides.push({ text, script, picture, ...(omissions.length ? {omissions} : {}), ...(hidden && {hidden}) });
   }
   if (colors.size || fonts.size) slides[0]!.theme = {colors:[...colors], fonts:[...fonts]};
   return slides;

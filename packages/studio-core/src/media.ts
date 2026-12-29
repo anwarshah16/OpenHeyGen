@@ -1,11 +1,19 @@
 /** Loading pictures and videos from blobs. Every object URL made here is released here. */
 
-function waitFor(target: EventTarget, done: string, failed: string, ms: number): Promise<boolean> {
+function waitFor(target: EventTarget, done: string, failed: string, ms: number, signal?: AbortSignal): Promise<boolean> {
   return new Promise((resolve) => {
-    const finish = (ok: boolean) => { clearTimeout(timer); target.removeEventListener(done, yes); target.removeEventListener(failed, no); resolve(ok); };
+    const finish = (ok: boolean) => {
+      clearTimeout(timer);
+      target.removeEventListener(done, yes);
+      target.removeEventListener(failed, no);
+      signal?.removeEventListener('abort', no);
+      resolve(ok);
+    };
     const yes = () => finish(true); const no = () => finish(false);
     const timer = setTimeout(no, ms);
     target.addEventListener(done, yes); target.addEventListener(failed, no);
+    if (signal?.aborted) no();
+    else signal?.addEventListener('abort', no, { once: true });
   });
 }
 
@@ -52,13 +60,13 @@ export class FrameVideo {
   private readonly fail = () => { this.failed = true; };
   get ready(): boolean { return this.el.readyState >= 2 && !this.el.seeking; }
   /** Shows the frame for a moment in the clip. Resolves false if it could not be read. */
-  async seek(sec: number): Promise<boolean> {
+  async seek(sec: number, signal?: AbortSignal): Promise<boolean> {
     const { el } = this;
-    if (el.readyState < 2 && !this.failed && !await waitFor(el, 'loadeddata', 'error', 15_000)) this.failed = true;
-    if (this.failed) return false;
+    if (el.readyState < 2 && !this.failed && !await waitFor(el, 'loadeddata', 'error', 15_000, signal)) this.failed = true;
+    if (this.failed || signal?.aborted) return false;
     const target = Math.max(0, Math.min(sec, Number.isFinite(el.duration) ? el.duration - 0.001 : sec));
-    if (Math.abs(el.currentTime - target) > 0.001) el.currentTime = target;
-    if (el.seeking && !await waitFor(el, 'seeked', 'error', 5000)) return false;
+    if (Math.abs(el.currentTime - target) > (signal ? 0 : 0.001)) el.currentTime = target;
+    if (el.seeking && !await waitFor(el, 'seeked', 'error', 5000, signal)) return false;
     return !this.failed && this.ready;
   }
   /** WebKit can report a decoded frame but paint nothing from a detached video element. */

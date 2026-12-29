@@ -24,7 +24,7 @@ export default function TemplatesPanel() {
   return <><SearchBox label="Search templates" value={query} onChange={setQuery} />
     <h3 className="ed-group">{shape} ({shown.reduce((n, t) => n + t.scenes.length, 0)})</h3>
     {shown.length ? <div className="ed-grid2 ed-layouts">{shown.map((t) => <Layouts key={t.id} template={t} />)}</div> : <p className="small muted">{fitting.length ? 'No templates match. Try another word.' : `No templates for ${project.aspect} video yet.`}</p>}
-    <p className="small muted">A template changes the background, avatar position, text and shapes of the selected scene. Your script, avatar and voice stay.</p>
+    <p className="small muted">A template changes the background, avatar position, text and shapes of the selected scene. Your script, avatar, voice and media stay.</p>
     {shown.length ? <><h3 className="ed-group">Add all scenes</h3><div className="ed-stack">{shown.map((t) => <Button key={t.id} block onClick={() => insert(t)}><Plus size={15} aria-hidden="true" />{t.name} ({plural(t.scenes.length, 'scene')})</Button>)}
       <p className="small muted">They go after the selected scene, with their example script and your avatar and voice.</p></div></> : null}</>;
 }
@@ -33,7 +33,8 @@ function Layouts({ template }: { template: Template }) {
   const built = useMemo<Project>(() => { const p = projectFromTemplate(template); return { ...p, captions: { ...p.captions, enabled: false } }; }, [template]);
   const apply = (i: number) => {
     const { background, layout, elements } = built.scenes[i]!;
-    state.updateScene(scene.id, { background, layout, elements: elements.map((e) => ({ ...e, id: crypto.randomUUID() })) });
+    // No layout has pictures of its own, so the ones in the scene stay, in front.
+    state.updateScene(scene.id, (s) => ({ ...s, background, layout, elements: [...elements.map((e) => ({ ...e, id: crypto.randomUUID() })), ...s.elements.filter((e) => e.type === 'image')] }));
     toast('Layout applied. Use undo to go back.');
   };
   return <>{built.scenes.map((s, i) => <button key={s.id} type="button" className="ed-layout" aria-label={`Apply ${template.name}, layout ${i + 1}`} onClick={() => apply(i)}><Thumb project={built} index={i} images={NO_IMAGES} /><span>{template.name} {i + 1}</span></button>)}</>;

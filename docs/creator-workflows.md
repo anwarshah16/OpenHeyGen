@@ -25,7 +25,7 @@ For local image generation, [run the launcher from source](local-models.md#run-t
 
 ## Review a presentation
 
-1. Open **Apps → Narrated slides**. Upload a PPTX or PDF up to 80 pages and 50 MB. PPTX retains editable text, the first supported image and available speaker notes. PDF pages are images with editable narration.
+1. Open **Apps → Narrated slides**. Upload a PPTX or PDF up to 80 pages and 50 MB. PPTX retains editable text, the largest supported image and available speaker notes. Slides that are hidden in PowerPoint start unselected. PDF pages are images with editable narration.
 2. Alternatively, [generate a presentation](https://imagine-art.github.io/OpenHeyGen/#/slides?write=1). **From notes** needs at least two sentences. Use blank lines to separate sections, or import TXT, Markdown, SRT or VTT. The [extractor](../apps/web/src/pages/slides/outline.ts) ranks sentences with [MiniSearch](https://github.com/lucaong/minisearch) 7.3.0 (MIT). It selects text from the notes and retains the full sentences for narration. Long sections split every five sentences. The ranking function is replaceable.
 3. For a short topic, select **Script writer** and set the audience and tone. Connected writers receive a slide-specific request after any remote confirmation. **Write myself** accepts a heading and supporting lines per slide, with blank lines separating slides.
 4. Review each slide, edit its heading, on-screen text and narration separately, then move, duplicate, add or remove slides. **Back to source** keeps the current review available until you start another review or leave the page. Save by opening the slides in Studio before reloading. Heading, body and accent are separate layers on text slides.

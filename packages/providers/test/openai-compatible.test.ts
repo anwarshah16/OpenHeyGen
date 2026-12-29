@@ -3,7 +3,7 @@ import { openaiCompatible as ai } from '../src/adapters/openai-compatible.ts';
 import { bytes, context, failure, json, server, useFastClock } from './helpers.ts';
 
 useFastClock();
-const API = 'https://api.openai.com/v1'; const KEY = 'SECRET-oa';
+const API = 'https://api.openai.com/v1'; const KEY = 'SECRET-oa'; const OTHER = { apiKey: KEY, baseUrl: 'https://voices.example/v1' };
 const answer = (content: unknown, extra = {}, finish_reason = 'stop') => json({ choices: [{ finish_reason, message: { role: 'assistant', content: typeof content === 'string' ? content : JSON.stringify(content), refusal: null, ...extra } }] });
 const setup = (reply: Response | Error, creds: Record<string, string> = { apiKey: KEY }) => { const s = server({ 'POST ': reply, 'GET ': reply }); return { ...s, ...context(s.fetch, creds) }; };
 
@@ -38,11 +38,11 @@ it('speaks, using another server without a key', async () => {
   expect(t.calls[0]!.body).toEqual({ model: 'kokoro', voice: 'bella', input: 'Hi', response_format: 'mp3', speed: 1.5 });
   expect((await ai.voice!.listVoices(t.ctx)).map((v) => v.id)).toEqual(['bella', 'adam']);
 });
-it('does not accept JSON as audio', async () => { expect((await failure(ai.voice!.speak({ text: 'Hi', voiceId: 'v', speed: 1 }, setup(json({ ok: 1 })).ctx))).code).toBe('unknown'); });
+it('does not accept JSON as audio', async () => { expect((await failure(ai.voice!.speak({ text: 'Hi', voiceId: 'v', speed: 1 }, setup(json({ ok: 1 }), OTHER).ctx))).code).toBe('unknown'); });
 it.each([
   [401, 'invalid_api_key', 'auth'], [429, 'rate_limit_exceeded', 'rate-limit'], [429, 'insufficient_quota', 'balance'], [404, 'model_not_found', 'invalid-input'], [422, 'x', 'rejected'], [503, 'x', 'unknown'],
 ] as const)('maps %i %s to %s', async (status, code, want) => {
-  const e = await failure(ai.voice!.speak({ text: 'Hi', voiceId: 'v', speed: 1 }, setup(json({ error: { message: `Incorrect API key ${KEY}`, code } }, status, { 'Retry-After': '20' })).ctx));
+  const e = await failure(ai.voice!.speak({ text: 'Hi', voiceId: 'v', speed: 1 }, setup(json({ error: { message: `Incorrect API key ${KEY}`, code } }, status, { 'Retry-After': '20' }), OTHER).ctx));
   expect(e.code).toBe(want); expect(e.message).not.toContain(KEY); if (want === 'rate-limit') expect(e.retryAfterSec).toBe(20);
 });
 it('rejects a bad address and stops when cancelled', async () => {
@@ -54,5 +54,20 @@ it('rejects a bad address and stops when cancelled', async () => {
   expect((await failure(ai.script!.write({ instruction: 'x' }, t.ctx))).code).toBe('cancelled');
 });
 it('check points out models the server does not have', async () => {
-  expect(await ai.check(setup(json({ data: [{ id: 'gpt-6-luna' }] })).ctx)).toMatchObject({ ok: true, message: expect.stringContaining('gpt-4o-mini-tts') as string });
+  expect(await ai.check(setup(json({ data: [{ id: 'gpt-6-luna' }] }), OTHER).ctx)).toMatchObject({ ok: true, message: expect.stringContaining('gpt-4o-mini-tts') as string });
+});
+it.each(['', API, `${API}/`, 'https://API.openai.com/v1', 'https://eu.api.openai.com/v1'])('offers no voices from OpenAI itself: "%s"', async (baseUrl) => {
+  const t = setup(bytes('audio/mpeg'), { apiKey: KEY, baseUrl });
+  for (const run of [() => ai.voice!.listVoices(t.ctx), () => ai.voice!.speak({ text: 'Hi', voiceId: 'marin', speed: 1 }, t.ctx)]) {
+    const e = await failure(run()); expect(e.code).toBe('unsupported'); expect(e.message).toMatch(/January 6, 2027.*another server/);
+  }
+  expect(t.calls).toEqual([]);
+});
+it.each(['http://localhost:8880/v1', 'https://api.openai.com.example/v1', 'https://notapi.openai.com/v1'])('keeps voices from %s', async (baseUrl) => {
+  expect((await ai.voice!.listVoices(setup(json({}), { baseUrl }).ctx)).length).toBeGreaterThan(0);
+});
+it('check on OpenAI asks only for the writing model and says voices need another source', async () => {
+  const ok = await ai.check(setup(json({ data: [{ id: 'gpt-6-luna' }] })).ctx);
+  expect(ok).toMatchObject({ ok: true, message: expect.stringMatching(/^Connected\. .*For voices, use another server/) as string }); expect(ok.message).not.toContain('gpt-4o-mini-tts');
+  expect((await ai.check(setup(json({ data: [{ id: 'other' }] })).ctx)).message).toMatch(/does not list gpt-6-luna\./);
 });

@@ -43,7 +43,7 @@ export function App() {
 function Layout({ page, id }: { page: string; id: string | null }) {
   const t = useT();
   const narrow = useMedia(PHONE);
-  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSED) === '1');
+  const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem(COLLAPSED) === '1'; } catch { return false; } });
   const [drawer, setDrawer] = useState(false);
   const [creating, setCreating] = useState<{ at?: DOMRect } | null>(null);
   const [importing, setImporting] = useState(false);
@@ -66,7 +66,7 @@ function Layout({ page, id }: { page: string; id: string | null }) {
   // The long list of terms starts with the rail alone. Opening the panel there does not touch the saved choice.
   const still = page === 'glossary' && id === 'terms'; const [stillOpen, setStillOpen] = useState(false); useEffect(() => setStillOpen(false), [still]);
   const open = still ? stillOpen : !collapsed;
-  const toggle = () => still ? setStillOpen((o) => !o) : setCollapsed((c) => { localStorage.setItem(COLLAPSED, c ? '0' : '1'); return !c; });
+  const toggle = () => still ? setStillOpen((o) => !o) : setCollapsed((c) => { try { localStorage.setItem(COLLAPSED, c ? '0' : '1'); } catch { /* Storage is full or turned off. */ } return !c; });
   const feature = features.find((f) => f.page === page); const found = sections.find((s) => s.id === feature?.section);
   // Keep Create and the workspace shortcuts available on the first visit.
   const settled = useProgress()?.done ?? false; const section = found?.id === 'home' ? { ...found, title: 'Home' } : found;

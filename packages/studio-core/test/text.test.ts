@@ -86,6 +86,12 @@ describe('captions', () => {
     expect(cues.map((c) => c.words.length)).toEqual([1, 1, 1]);
     expect(cueAt(cues, 2.2)).toBe(cues[1]); expect(cueAt(cues, 3)).toBeUndefined(); expect(cueAt(cues, 5)).toBe(cues[2]);
   });
+  test('cues do not break after an abbreviation', () => {
+    const cues = (text: string) => buildCues(estimateWords(text, 6), 74, 6).map((c) => joinWords(c.words.map((w) => w.text)));
+    expect(cues('Dr. Smith moved to the U.S. in 1999. Mr. Lee paid $3.50.')).toEqual(['Dr. Smith moved to the U.S. in 1999.', 'Mr. Lee paid $3.50.']);
+    expect(cues('Ask J. K. Lee (Prof. Lee) for tools, e.g. a saw. Thanks!')).toEqual(['Ask J. K. Lee (Prof. Lee) for tools, e.g. a saw.', 'Thanks!']);
+    expect(cues('Is it no? No. Then go. Now!')).toEqual(['Is it no?', 'No.', 'Then go.', 'Now!']);
+  });
   test('SRT adds up scene lengths', () => {
     const take = (words: Array<[string, number, number]>, durationSec: number) => ({ inputHash: '', segments: [], durationSec, createdAt: 1, talkingPhotoProviderId: 'f', words: words.map(([text, start, end]) => ({ text, start, end })) });
     const project: Project = { ...createProject(), scenes: [{ ...createScene(), take: take([['Hi', 0, 0.5], ['all.', 0.5, 1]], 3661.5) }, { ...createScene(), take: take([['Bye.', 0.25, 1]], 2) }] };

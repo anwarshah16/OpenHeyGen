@@ -7,7 +7,8 @@ import {ConsentFields,consentFrom,NO_CONSENT} from '../avatars/consent.tsx';
 import {checkAudio} from '../common/check-audio.ts';
 import {useTask} from '../common/use-task.ts';
 
-const usable=(asset:Asset)=>asset.kind==='audio' && !asset.ownerId && hasConsent(asset);
+/** Generated voices never carry a permission, so this lists recordings only. */
+const usable=(asset:Asset)=>asset.kind==='audio' && hasConsent(asset);
 
 /** Uploaded audio stays in memory until the speaker approves it and opens a project. */
 export function useNarration(locked:boolean) {

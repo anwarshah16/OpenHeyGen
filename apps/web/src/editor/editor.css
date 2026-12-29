@@ -73,7 +73,14 @@
 .ed-length { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .ed-length .input { width: 82px; height: 30px; padding: 4px 6px; font-variant-numeric: tabular-nums; }
 .ed-issue { display: flex; align-items: center; gap: 5px; min-height: 24px; margin: 5px 0; padding: 2px 9px; border: 0; border-radius: var(--r-pill); background: var(--warn-soft); color: var(--warn); font-size: 12px; font-weight: 600; }
-.ed-read { margin: 0; padding: 12px 14px; max-height: 30dvh; overflow-y: auto; border-radius: var(--r-m); background: var(--surface-2); font-size: 17px; white-space: pre-wrap; } .ed-clock { font: 700 30px/1 var(--font-display); font-variant-numeric: tabular-nums; }
+.ed-prompter { display: grid; gap: 12px; } .ed-prompt { --tall: clamp(150px, 34dvh, 300px); position: relative; overflow: hidden; border-radius: var(--r-m); background: var(--surface-2); }
+.ed-prompt-page { height: var(--tall); overflow-y: auto; overflow-anchor: none; line-height: 1.4; } .ed-prompt-page:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; border-radius: var(--r-m); }
+/* The first line starts beside the mark and the last line stops there. */
+.ed-prompt-page p { margin: 0; padding: calc(var(--tall) * .3) 24px calc(var(--tall) * .7 - 1.4em); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ed-prompt-mark { position: absolute; top: calc(var(--tall) * .3 + 8px); left: 6px; width: 9px; height: 14px; background: var(--ink); clip-path: polygon(0 0, 100% 50%, 0 100%); pointer-events: none; }
+.ed-prompt-count { position: absolute; inset: 0; display: grid; place-items: center; background: color-mix(in srgb, var(--surface-2) 82%, transparent); color: var(--ink); font: 700 88px/1 var(--font-display); pointer-events: none; }
+.ed-prompt-set { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 8px 20px; }
+.ed-clock { font: 700 30px/1 var(--font-display); font-variant-numeric: tabular-nums; }
 
 /* When a layer shows, set on the words */
 .ed-timed { position: relative; line-height: 36px; margin-top: 0; white-space: pre-wrap; overflow: visible; overflow-wrap: break-word; cursor: text; } .ed-range { padding: 3px 0; background: var(--accent-soft); box-decoration-break: clone; -webkit-box-decoration-break: clone; }

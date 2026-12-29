@@ -15,10 +15,28 @@ This builds the web app and starts the runner. Open the address it prints, open 
 
 | | Out of the box | After you add a plugin |
 |---|---|---|
-| Voice | The voices built into macOS, on a Mac. Nothing on Windows or Linux | Any speech program or local speech server |
+| Voice | 28 English voices after `npm run voices`. On a Mac, also the voices built into macOS | Any speech program or local speech server |
 | Talking photo | Nothing | Any model you can run from a command line or a local web address |
 
 Models are not included. They are large, need suitable hardware and have their own licences.
+
+### Offline English voices
+
+```
+npm run voices
+```
+
+Run this once in the project folder, then start the runner again. It downloads about 310 MB into `plugins/kokoro/files`, checks every file, makes a short test recording, and needs about 700 MB of free space while it works (250 MB after). Nothing is downloaded when a voice speaks.
+
+If a voice stops working, stop the runner and run the command again: it checks every file and downloads again only the parts that are missing or damaged. To remove the voices, stop the runner, then delete that folder.
+
+- **Computers:** Windows and Linux, and Macs with Apple silicon. We tested it on Windows 11 and Linux with Intel or AMD processors, and not yet on a Mac or on ARM. No graphics card is needed. Windows needs the [Microsoft Visual C++ runtime](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist), which many programs install. Setup tells you if it is missing. On four processor cores, a minute of speech took about 15 seconds to make. It uses up to 1.2 GB of memory while it works.
+- **Voices:** 20 American and 8 British, from [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M).
+- **English only.** Other languages of this model need `espeak-ng`, which is GPL, so they are left out. Text in another alphabet is refused with a message. Words of other languages in Latin letters are read as if they were English.
+- **Names:** a word that is in no dictionary is guessed, so listen to unusual names. If one sounds wrong, spell it the way it sounds.
+- **Dates such as 7/8/2026** are read as "seven slash eight slash", because the order of day and month is not clear. Write the month as a word.
+- **Privacy:** speaking uses no network. On Windows, Microsoft's ONNX Runtime also gives [technical events](https://github.com/microsoft/onnxruntime/blob/v1.27.0/docs/Privacy.md) to Windows, which may send them on if your diagnostics settings allow it.
+- **Licences:** the model, its voices, the dictionaries of [misaki](https://github.com/hexgrad/misaki) and the word guesser of [g2p_en](https://github.com/Kyubyong/g2p) are Apache-2.0. [ONNX Runtime](https://github.com/microsoft/onnxruntime) and [compromise](https://github.com/spencermountain/compromise) are MIT.
 
 Apple allows its system voices only for personal, non-commercial projects, and not for public sharing. This is section 2F of the [macOS 26 licence](https://www.apple.com/legal/sla/docs/macOSTahoe.pdf). Check the licence of your own macOS version, and use another voice for anything you publish.
 
@@ -43,10 +61,11 @@ These examples are templates. They have not been tested with any particular mode
 | `stage` | `voice` or `talking-photo` |
 | `run` | `{"type":"command","command","args"}` or `{"type":"http","url","body"}` |
 | `limits` | Voice: `maxChars`. Talking photo: `minSeconds`, `maxSeconds`. Both: `timeoutSec`, optional |
-| `voices` | Voice only. A list of `{id, name, language, gender}`, or a command that prints that list as JSON |
+| `voices` | Voice only. A list of `{id, name, language, gender, age, style, use}`, or a command that prints that list as JSON. Only `id` and `name` are required. The page filters by the others, such as `"age": "young"`, `"style": "calm"` and `"use": "news"` |
 | `license` | `code`, `weights`, `commercialUse` (`true`, `false` or `"unknown"`) and `verifiedFrom`, all required. Optional `notice` |
 | `gpu` | Default `true`: runs alone. `false` lets two run at once |
 | `platforms` | Optional, for example `["darwin"]` |
+| `probe` | Optional, for a Node program in the plugin folder. The runner starts it with the single word `check` and loads the plugin only when it prints `ready`. See the [offline voices](plugins/kokoro/plugin.json) |
 
 The length limits tell the page what to send. The runner enforces the text limit, but does not measure how long a recording is.
 
@@ -57,6 +76,7 @@ The length limits tell the page what to send. The runner enforces the text limit
 - The program must write its result to `{output}`: a sound file for voice, an MP4 or WebM for a talking photo. The name ends in `.wav` or `.mp4`.
 - It starts in an empty temporary folder, so use full paths. If a model cannot write to an exact file name, put a small script in the plugin folder that moves the result.
 - There is no shell. Each argument reaches the program exactly as one piece, whatever the text contains.
+- When it fails, the person sees its exit code, never what it printed, because that can hold private text. Give a sentence for an exit code in `run.failureMessages`, for example `{"4":"This voice reads English only."}`.
 - Only basic environment variables are passed on. List others your program needs in `run.passEnv`, for example `["HF_HOME"]`.
 
 A plugin is a program with full access to your account. Only add ones you trust.
@@ -102,7 +122,7 @@ Send `Authorization: Bearer <token>` with every call. Errors look like `{"error"
 |---|---|
 | `GET /v1/health` | `{ok, version}` |
 | `GET /v1/capabilities` | `{voice:{available,maxChars,notice?}, talkingPhoto:{available,minSeconds,maxSeconds,notice?}}` |
-| `GET /v1/voices` | `{voices:[{id,name,language?,gender?}]}` |
+| `GET /v1/voices` | `{voices:[{id,name,language?,gender?,age?,style?,use?}]}` |
 | `POST /v1/voice` with JSON `{text,voiceId,speed}` | Sound file |
 | `POST /v1/talking-photo` with a form: `photo`, `audio`, `resolution`, `prompt` | `202 {id}` |
 | `GET /v1/jobs/ID` | `{status,error?}`. Status is `queued`, `running`, `done` or `failed` |

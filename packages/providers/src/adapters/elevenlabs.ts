@@ -1,6 +1,6 @@
 /**
  * Docs, read 2026-12-25: https://elevenlabs.io/docs/api-reference/text-to-speech/convert-with-timestamps,
- * /docs/api-reference/voices/search, /docs/eleven-api/resources/errors. Prices: https://elevenlabs.io/pricing/api
+ * /docs/api-reference/voices/search, /docs/eleven-api/resources/errors. Prices, read 2026-12-28: https://elevenlabs.io/pricing/api
  */
 import { settings } from './voice-sdk/VoiceSettings.ts';
 import { checkVoice, isRevoked, voiceTools } from './voice-sdk/professional.ts';
@@ -11,6 +11,8 @@ const ID = 'elevenlabs'; const NAME = 'ElevenLabs';
 const MODEL = 'eleven_multilingual_v2';
 /** The smallest limit among the models a user can pick, so any choice works. */
 const MAX_CHARS = 5000;
+/** USD per 1,000 characters. Flash, Turbo, v4 Turbo and v3 Conversational cost half of the others. */
+export const pricePer1000 = (model: string): number => (/^eleven_(flash|turbo)_|^eleven_v4_turbo$|^eleven_v3_conversational$/.test(model) ? 0.04 : 0.08);
 
 function connect(ctx: RunContext): Client {
   const key = secretFrom(ctx, 'apiKey', ID, NAME);
@@ -27,18 +29,36 @@ function connect(ctx: RunContext): Client {
   });
 }
 
+/** Scripts written without spaces between words, the same set the captions use. */
+const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}\u3000-\u303f\uff00-\uffef]/u;
+
+/** A run without spaces can hold a whole sentence, so it is cut into words. Punctuation stays with the word before it. */
+function splitRun(run: string, times: Array<{ start: number; end: number }>): WordTiming[] {
+  const cuts = UNSPACED.test(run)
+    ? Array.from(new Intl.Segmenter(undefined, { granularity: 'word' }).segment(run)).filter((s) => s.isWordLike || !s.index).map((s) => s.index)
+    : [0];
+  return cuts.map((from, i) => {
+    const to = cuts[i + 1] ?? run.length;
+    return { text: run.slice(from, to), start: times[from]!.start, end: Math.max(...times.slice(from, to).map((t) => t.end)) };
+  });
+}
+
 /** Joins per-character times into words. Returns undefined if the reply does not line up. */
 export function toWords(alignment: unknown): WordTiming[] | undefined {
   const chars = at(alignment, 'characters'); const starts = at(alignment, 'character_start_times_seconds'); const ends = at(alignment, 'character_end_times_seconds');
   if (!Array.isArray(chars) || !Array.isArray(starts) || !Array.isArray(ends) || !chars.length || chars.length !== starts.length || chars.length !== ends.length) return undefined;
   const words: WordTiming[] = [];
-  let open: WordTiming | undefined;
+  let run = ''; let times: Array<{ start: number; end: number }> = [];
+  const flush = () => { if (run) words.push(...splitRun(run, times)); run = ''; times = []; };
   for (let i = 0; i < chars.length; i++) {
     const [ch, start, end] = [chars[i], starts[i], ends[i]] as unknown[];
     if (typeof ch !== 'string' || typeof start !== 'number' || typeof end !== 'number') return undefined;
-    if (!ch.trim()) { open = undefined; continue; }
-    if (open) { open.text += ch; open.end = Math.max(open.end, end); } else words.push(open = { text: ch, start, end });
+    if (!ch.trim()) { flush(); continue; }
+    run += ch;
+    // One entry for each UTF-16 unit, so a place in the text finds its time.
+    for (let j = 0; j < ch.length; j++) times.push({ start, end });
   }
+  flush();
   return words;
 }
 
@@ -107,7 +127,7 @@ const voice: VoiceStage = {
           owned: at(v, 'is_owner') === true, professional: at(v, 'category') === 'professional',
           saved: at(v, 'is_bookmarked') === true || Boolean(at(v, 'favorited_at_unix')),
           accent: textAt(v, 'labels.accent') ?? textAt(v, 'verified_languages.0.accent'),
-          age: textAt(v, 'labels.age'), style: textAt(v,'labels.description'), use: textAt(v,'labels.use_case'), gender: textAt(v, 'labels.gender'), description: textAt(v, 'description') ?? textAt(v, 'labels.accent'), previewUrl: textAt(v, 'preview_url'),
+          age: textAt(v, 'labels.age'), style: textAt(v, 'labels.descriptive') ?? textAt(v,'labels.description'), use: textAt(v,'labels.use_case'), gender: textAt(v, 'labels.gender'), description: textAt(v, 'description') ?? textAt(v, 'labels.accent'), previewUrl: textAt(v, 'preview_url'),
         });
       }
       token = at(reply, 'has_more') === true ? textAt(reply, 'next_page_token') ?? '' : '';
@@ -139,7 +159,10 @@ const voice: VoiceStage = {
     if (!audio?.size) throw c.fail('unknown', `${NAME} sent no usable audio. Try again.`);
     return { audio, words: toWords(at(reply, 'alignment')) };
   },
-  estimate: ({ text }) => ({ usd: roundUsd(text.length * 0.08 / 1000), note: 'Approximate: $0.08 per 1,000 characters with the default model. Flash and Turbo models cost about half. Your plan may include credits.' }),
+  estimate: ({ text }, credentials) => {
+    const model = credentials?.model?.trim() || MODEL; const price = pricePer1000(model);
+    return { usd: roundUsd(text.length * price / 1000), note: `Approximate: $${price.toFixed(2)} per 1,000 characters with ${model}. Your plan may include credits.` };
+  },
 };
 
 export const elevenlabs: ProviderAdapter = {

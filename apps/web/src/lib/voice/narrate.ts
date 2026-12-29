@@ -28,13 +28,13 @@ export function directionIssue(source: BoundProvider, voice: VoiceChoice) {
 export interface NarrationCache { key: string; parts: Blob[] }
 
 /** A sample and the final recording use the same speaker, pace and pause boundaries. */
-export function narration(stage: VoiceStage, voice: VoiceChoice, text: string, cache?: NarrationCache, language?: string) {
+export function narration(stage: VoiceStage, voice: VoiceChoice, text: string, cache?: NarrationCache, language?: string, credentials?: RunContext['credentials']) {
   const lines = voicePhrases(text, voice.pauseSec, {
     maxChars: stage.maxChars, maxSeconds: Infinity, speed: voice.speed,
   }).map(({ text, after }) => ({ request: { ...voiceRequest(voice, text), ...(language && {language}) }, after }));
   const key = JSON.stringify([voice.providerId, lines.map(line => line.request)]);
   const saved = cache?.key === key ? cache.parts : [];
-  const estimates = lines.slice(saved.length).map(({ request }) => stage.estimate(request));
+  const estimates = lines.slice(saved.length).map(({ request }) => stage.estimate(request, credentials));
   const estimate: Estimate = {
     usd: estimates.some(e => e.usd === null) ? null : estimates.reduce((sum, e) => sum + (e.usd ?? 0), 0),
     note: [...new Set(estimates.map(e => e.note).filter(Boolean))].join(' '),

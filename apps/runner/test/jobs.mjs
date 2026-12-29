@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { createServer } from 'node:http';
+import { spawn } from 'node:child_process';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { createServer, request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { test } from 'node:test';
-import { isAlive, join, MP4, plugin, PNG, sleep, start, tempDir, until, WAV } from '../support/harness.mjs';
+import { Jobs } from '../src/jobs.mjs';
+import { isAlive, join, MP4, plugin, PNG, sleep, start, tempDir, TOKEN, until, WAV } from '../support/harness.mjs';
 
 const b64 = (b) => `Buffer.from('${b.toString('base64')}','base64')`;
 /** Logs when it starts and ends, and where its files are, then writes a video. */
@@ -30,7 +33,7 @@ test('makes a talking photo, one job at a time, in order', async (t) => {
   const folder = join(lines(log)[0].split(' ').slice(2).join(' '), '..');
   assert.ok(existsSync(folder));
   assert.equal((await s.call('DELETE', `/v1/jobs/${ids[0]}`)).status, 204);
-  assert.ok(!existsSync(folder)); assert.equal((await s.call('GET', `/v1/jobs/${ids[0]}`)).status, 404);
+  await until(() => !existsSync(folder)); assert.equal((await s.call('GET', `/v1/jobs/${ids[0]}`)).status, 404);
 });
 
 test('cancel stops the program and its helpers, removes files and frees the queue', { skip: process.platform === 'win32' }, async (t) => {
@@ -110,6 +113,12 @@ test('checks voice requests', async (t) => {
   assert.equal((await s.animate()).status, 501);
 });
 
+test('passes on the details a plugin gives about a voice', async (t) => {
+  const v = await plugin(await tempDir(t), { id: 'v', stage: 'voice' }, '');
+  const s = await start(t, { plugins: [{ ...v, voices: [{ id: 'one', name: 'One', age: 'young', style: 'calm', use: 'news', other: 'x' }] }] });
+  assert.deepEqual((await s.call('GET', '/v1/voices')).json, { voices: [{ id: 'v:one', name: 'One', age: 'young', style: 'calm', use: 'news' }] });
+});
+
 test('a voice request that is abandoned stops the program', async (t) => {
   const root = await tempDir(t); const log = join(root, 'pid');
   const s = await start(t, { plugins: [await plugin(root, { id: 'v', stage: 'voice' }, `import { writeFileSync } from 'node:fs'; writeFileSync(${JSON.stringify(log)}, String(process.pid)); setInterval(() => {}, 1000)`)] });
@@ -154,4 +163,112 @@ test('closing removes every temporary file', async (t) => {
   const before = mine(); const { id } = (await s.animate()).json;
   await until(async () => (await s.status(id)).status === 'running'); await sleep(50);
   await s.runner.close(); assert.equal(mine(), before - 1);
+});
+
+// A provider may resolve while an abort is being handled, for example when its last operation finishes
+// just after the timeout. The queue must not publish that late result or leave the job running forever.
+test('a provider that resolves after its deadline leaves a failed job and removes its files', async (t) => {
+  const jobs = new Jobs(); await jobs.open(); t.after(() => jobs.close());
+  const plugin = { gpu: false, stage: 'talking-photo', limits: { timeoutSec: 0.05 } };
+  let dir;
+  const id = jobs.start(plugin, async (at) => {
+    dir = at.dir;
+    if (!at.signal.aborted) await new Promise((resolve) => at.signal.addEventListener('abort', resolve, { once: true }));
+    assert.ok(at.signal.aborted);
+    return { path: join(dir, 'late.mp4'), mime: 'video/mp4' };
+  });
+  const failed = await until(() => jobs.get(id).status === 'failed' && jobs.get(id), 2000);
+  assert.match(failed.error, /0\.05 second limit/);
+  assert.equal(failed.result, null);
+  await until(() => !existsSync(dir));
+});
+
+test('a timed-out short job cannot deliver a result even if the provider resolves', async (t) => {
+  const jobs = new Jobs(); await jobs.open(); t.after(() => jobs.close());
+  const plugin = { gpu: false, stage: 'voice', limits: { timeoutSec: 0.05 } };
+  let sent = false; let dir;
+  await assert.rejects(jobs.now(plugin, async (at) => {
+    dir = at.dir;
+    if (!at.signal.aborted) await new Promise((resolve) => at.signal.addEventListener('abort', resolve, { once: true }));
+    return { path: join(dir, 'late.wav'), mime: 'audio/wav' };
+  }, new AbortController().signal, () => { sent = true; }), /0\.05 second limit/);
+  assert.equal(sent, false);
+  assert.ok(!existsSync(dir));
+});
+
+test('closing the terminal window stops the program and removes its files', { skip: process.platform === 'win32' }, async (t) => {
+  const root = await tempDir(t); const log = join(root, 'log'); const plugins = join(root, 'plugins'); const home = join(root, 'home');
+  const p = await plugin(plugins, { id: 'photo', stage: 'talking-photo' }, `import { writeFileSync } from 'node:fs'; writeFileSync(${JSON.stringify(log)}, process.pid + ' ' + process.argv[2]); setInterval(() => {}, 1000);`);
+  await writeFile(join(p.dir, 'plugin.json'), JSON.stringify(p));
+  const spare = createServer(); await new Promise((r) => spare.listen(0, '127.0.0.1', r));
+  const { port } = spare.address(); await new Promise((r) => spare.close(r));
+  const main = new URL('../src/main.mjs', import.meta.url).pathname.replaceAll('%20', ' ');
+  await mkdir(home); await writeFile(join(home, 'runner-token'), TOKEN);
+  const runner = spawn(process.execPath, [main, '--port', String(port), '--plugins', plugins], { env: { ...process.env, OPENHEYGEN_HOME: home }, stdio: ['ignore', 'pipe', 'inherit'] });
+  t.after(() => runner.kill('SIGKILL'));
+  let out = ''; runner.stdout.on('data', (d) => { out += d; });
+  await until(() => out.includes('Press Ctrl+C'), 30_000);
+  const form = new FormData(); form.set('photo', new Blob([PNG])); form.set('audio', new Blob([WAV]));
+  const reply = await fetch(`http://127.0.0.1:${port}/v1/talking-photo`, { method: 'POST', headers: { authorization: `Bearer ${TOKEN}` }, body: form });
+  assert.equal(reply.status, 202);
+  const [pid, ...photo] = (await until(() => lines(log)[0])).split(' ');
+  t.after(() => { try { process.kill(+pid, 'SIGKILL'); } catch { /* already gone */ } });
+  runner.kill('SIGHUP');
+  await until(() => runner.exitCode !== null || runner.signalCode !== null);
+  await until(() => !isAlive(+pid));
+  assert.ok(!existsSync(join(photo.join(' '), '..')));
+});
+
+test('a line break in the motion prompt counts as one character', async (t) => {
+  const root = await tempDir(t); const log = join(root, 'prompt');
+  const s = await start(t, { plugins: [await plugin(root, { id: 'photo', stage: 'talking-photo' }, `import { writeFileSync } from 'node:fs'; writeFileSync(${JSON.stringify(log)}, process.argv[5]); writeFileSync(process.argv[4], ${b64(MP4)});`)] });
+  const prompt = `${'a'.repeat(999)}\n${'b'.repeat(1000)}`;
+  const reply = await s.animate({ prompt });
+  assert.equal(reply.status, 202);
+  await until(async () => (await s.status(reply.json.id)).status === 'done');
+  assert.equal(readFileSync(log, 'utf8'), prompt);
+  assert.equal((await s.animate({ prompt: `${prompt}c` })).status, 400);
+});
+
+test('deleting a finished job waits until active result reads finish', async (t) => {
+  const root = await tempDir(t); const log = join(root, 'log');
+  const s = await start(t, { plugins: [await plugin(root, { id: 'photo', stage: 'talking-photo' }, slow(log, 50))] });
+  const { id } = (await s.animate()).json;
+  await until(async () => (await s.status(id)).status === 'done');
+  const job = s.runner.jobs.get(id);
+  const release = s.runner.jobs.hold(job);
+  assert.equal((await s.call('DELETE', `/v1/jobs/${id}`)).status, 204);
+  assert.equal((await s.call('GET', `/v1/jobs/${id}`)).status, 404);
+  assert.ok(existsSync(job.dir));
+  release();
+  await until(() => !existsSync(job.dir));
+});
+
+test('capabilities ignores voice plugins with no voices', async (t) => {
+  const root = await tempDir(t);
+  const empty = await plugin(root, { id: 'empty', name: 'Empty', stage: 'voice', voices: [], limits: { maxChars: 10 }, license: { code: 'Apache-2.0', weights: 'Custom', commercialUse: false, verifiedFrom: 'https://example.test', notice: 'Should not show' } }, '');
+  const full = await plugin(root, { id: 'full', name: 'Full', stage: 'voice', limits: { maxChars: 500 } }, '');
+  const s = await start(t, { plugins: [empty, full] });
+  const { voice } = (await s.call('GET', '/v1/capabilities')).json;
+  assert.deepEqual(voice, { available: true, maxChars: 500 });
+});
+
+test('caps concurrent talking-photo uploads', async (t) => {
+  const root = await tempDir(t);
+  const s = await start(t, { plugins: [await plugin(root, { id: 'photo', stage: 'talking-photo' }, slow(join(root, 'log'), 10))] });
+  const open = () => new Promise((done) => {
+    const req = request(`http://127.0.0.1:${s.port}/v1/talking-photo`, {
+      method: 'POST', headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'multipart/form-data; boundary=x', 'transfer-encoding': 'chunked' },
+    });
+    req.on('error', () => {});
+    req.write('--x\r\n');
+    done(req);
+  });
+  const [a, b] = [await open(), await open()];
+  await sleep(30);
+  const third = await s.animate();
+  assert.equal(third.status, 429);
+  assert.equal(third.json.error.code, 'busy');
+  a.destroy(); b.destroy();
+  await until(async () => (await s.animate()).status === 202);
 });

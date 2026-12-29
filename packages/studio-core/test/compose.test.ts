@@ -58,6 +58,21 @@ function recorder() {
   });
   return { ctx: ctx as unknown as CanvasRenderingContext2D, log };
 }
+test('the frame painter clears a manually timed caption at its exact end', () => {
+  const scene = { ...createScene(), audioAssetId: 'voice', script: 'First. Second.',
+    captionTiming: { durationSec: 5, ranges: [{ start: 0.5, end: 1 }, { start: 1.2, end: 3 }] } };
+  const project = { ...createProject('9:16'), scenes: [scene], aiLabel: false };
+  const wordsAt = (time: number) => {
+    const { ctx, log } = recorder();
+    drawFrame(ctx, project, 0, time, new Map());
+    return log.filter((item) => item.startsWith('text:'));
+  };
+  expect(wordsAt(0.5)).toEqual(['text:First.']);
+  expect(wordsAt(1)).toEqual([]);
+  expect(wordsAt(1.2)).toEqual(['text:Second.']);
+  expect(wordsAt(3)).toEqual([]);
+});
+
 test('drawFrame paints background, avatar, elements, captions, then the AI label', () => {
   const el = { x: 0.1, y: 0.1, w: 0.5, h: 0.3, from: 0, to: 1 };
   const project: Project = { ...createProject(), scenes: [{ ...createScene(), script: 'Hello', background: { kind: 'image', assetId: 'bg' }, elements: [
@@ -71,6 +86,17 @@ test('drawFrame paints background, avatar, elements, captions, then the AI label
   const off = recorder(); drawFrame(off.ctx, { ...project, aiLabel: false }, 0, 0.1, new Map()); expect(off.log).not.toContain('text:AI-generated');
   expect(log.filter((l) => l === 'save').length).toBe(log.filter((l) => l === 'restore').length);
   expect(() => drawFrame(ctx, project, 9, 0, new Map())).not.toThrow();
+});
+
+test.each([['this is it', 'THIS IS IT'], ['iki ağaç', 'İKİ AĞAÇ'], ['straße', 'STRASSE']])('capitals in captions follow the script, not the browser: %s', (script, shown) => {
+  const usual = String.prototype.toLocaleUpperCase;
+  // A browser set to Turkish
+  String.prototype.toLocaleUpperCase = function (locale) { return usual.call(this, locale ?? 'tr'); };
+  try {
+    const project: Project = { ...createProject(), captions: { enabled: true, styleId: 'poster', y: 0.8 }, scenes: [{ ...createScene(), script }] };
+    const { ctx, log } = recorder(); drawFrame(ctx, project, 0, 0.1, new Map());
+    expect(log.filter((l) => l.startsWith('text:') && l !== 'text:AI-generated').map((l) => l.slice(5)).join(' ')).toBe(shown);
+  } finally { String.prototype.toLocaleUpperCase = usual; }
 });
 
 test('timeline adds up and finds clips', () => {

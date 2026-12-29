@@ -4,7 +4,7 @@ import { FRAME_SIZE, type Aspect, type AvatarLayout, type LayerEffects, type Cap
 import { visibleLayers, layerTiming } from './layer-timing.ts';
 import {brandFont} from './brand-fonts.ts';
 import type { FrameImages } from './api.ts';
-import { buildCues, captionStyle, cueAt, sceneDuration, sceneWords, type Cue } from './captions.ts';
+import { captionStyle, cueAt, sceneDuration, sceneCues, type Cue } from './captions.ts';
 import { graphemes, isRtl, needsSpace, tokenize } from './text.ts';
 
 /**
@@ -256,14 +256,14 @@ function drawText(ctx: Ctx, e: TextElement, box: Rect,family:string): void {
 }
 
 // Captions are asked for on every frame, but only change when the scene is edited.
-const cueCache = new WeakMap<Scene, { key: string; cues: Cue[] }>();
+const cueCache = new WeakMap<Scene, { key: string; timing: Scene['captionTiming']; cues: Cue[] }>();
 function cuesFor(scene: Scene, maxChars: number): Cue[] {
   const key = JSON.stringify([maxChars, scene.script, scene.audioAssetId, scene.voice?.speed, scene.take?.inputHash, scene.take?.createdAt, scene.take?.durationSec]);
   const hit = cueCache.get(scene);
-  if (hit?.key === key) return hit.cues;
+  if (hit?.key === key && hit.timing === scene.captionTiming) return hit.cues;
   // Break very long unspaced tokens on grapheme boundaries for the picture only.
   // File exports and the project's word anchors retain the original spelling and indexes.
-  const cues = buildCues(sceneWords(scene), maxChars).flatMap(cue => {
+  const cues = sceneCues(scene, maxChars).flatMap(cue => {
     if (cue.words.length !== 1) return [cue];
     const token = cue.words[0]!;
     if (token.text.length <= maxChars) return [cue];
@@ -272,15 +272,18 @@ function cuesFor(scene: Scene, maxChars: number): Cue[] {
     const at = (index:number) => token.start + (token.end - token.start) * Math.min(index,chars.length) / chars.length;
     for(let i=0;i<chars.length;i+=maxChars) {
       const start=at(i),end=at(i+maxChars);
-      parts.push({start,end,words:[{start,end,text:chars.slice(i,i+maxChars).join('')}]});
+      parts.push({start,end,exact:cue.exact,words:[{start,end,text:chars.slice(i,i+maxChars).join('')}]});
     }
     return parts;
   });
-  cueCache.set(scene, { key, cues });
+  cueCache.set(scene, { key, timing: scene.captionTiming, cues });
   return cues;
 }
 /** Characters that fit two caption lines comfortably. */
 const CAPTION_CHARS: Record<Aspect, number> = { '16:9': 56, '9:16': 30, '1:1': 40 };
+
+/** Turkish and Azerbaijani have two letters i. Go by the script, because the language of the browser says nothing about it. */
+const capitals = (text: string, script: string): string => text.toLocaleUpperCase(/[ıİğĞ]/u.test(script) ? 'tr' : 'en');
 
 function captionCapacity(aspect: Aspect, settings: CaptionSettings): number {
   const margin = clamp(settings.margin ?? .05, .05, .2);
@@ -300,7 +303,7 @@ export function stillFrameKey(project: Project, sceneIndex: number, time: number
   const style = captionStyle(project.captions.styleId);
   const highlight = style.highlight === style.color ? null : caption?.spoken;
   const layers = visibleLayers(scene, time);
-  const animated = [scene.layout, ...layers].some((e) => e.zoom || (e.enter && e.enter !== 'none') || (e.exit && e.exit !== 'none'));
+  const animated = [scene.layout, ...layers].some((e) => e.zoom || e.keyframes?.length || (e.enter && e.enter !== 'none') || (e.exit && e.exit !== 'none'));
   return JSON.stringify([sceneIndex, layers.map((layer) => layer.id), caption?.cue?.start, highlight, animated ? time : null]);
 }
 
@@ -311,7 +314,7 @@ function drawCaption(ctx: Ctx, scene: Scene, aspect: Aspect, settings: CaptionSe
   const { cue, spoken } = captionAt(scene, aspect, settings, time);
   if (!cue) return;
   const frame = FRAME_SIZE[aspect]; const style = captionStyle(settings.styleId);
-  const words = cue.words.map((w) => (style.uppercase ? w.text.toLocaleUpperCase() : w.text));
+  const words = cue.words.map((w) => (style.uppercase ? capitals(w.text, scene.script) : w.text));
   let size = Math.min(frame.width, frame.height) * 0.06 * scale;
   const maxWidth = frame.width * (1 - 2*margin) - size * 1.2;
   let lines = captionLines(words, maxWidth, measurer(ctx, style.weight,family)(size));

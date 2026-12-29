@@ -7,7 +7,7 @@ const API = 'http://127.0.0.1:7717/v1'; const TOKEN = 'SECRET-lr';
 const caps = (over = {}) => json({ voice: { available: true, maxChars: 400 }, talkingPhoto: { available: true, minSeconds: 2, maxSeconds: 12 }, ...over });
 const routes = () => ({
   [`GET ${API}/health`]: json({ ok: true, version: '0.1.0' }), [`GET ${API}/capabilities`]: caps(),
-  [`GET ${API}/voices`]: json({ voices: [{ id: 'amy', name: 'Amy', language: 'en' }, { name: 'no id' }] }),
+  [`GET ${API}/voices`]: json({ voices: [{ id: 'amy', name: 'Amy', language: 'en', age: 'young', style: 'calm', use: 7 }, { name: 'no id' }] }),
   [`POST ${API}/voice`]: bytes('audio/wav'),
   [`POST ${API}/talking-photo`]: json({ id: 'j1' }, 202),
   [`GET ${API}/jobs/j1`]: (_: unknown, n: number) => json({ status: ['queued', 'running'][n - 1] ?? 'done' }),
@@ -28,7 +28,7 @@ it('takes its limits from the runner', async () => {
 });
 it('lists voices and speaks', async () => {
   const t = setup();
-  expect((await local.voice!.listVoices(t.ctx)).map((v) => v.id)).toEqual(['amy']);
+  expect(await local.voice!.listVoices(t.ctx)).toEqual([{ id: 'amy', name: 'Amy', language: 'en', age: 'young', style: 'calm' }]);
   expect((await local.voice!.speak({ text: 'Hi', voiceId: 'amy', speed: 1.2 }, t.ctx)).audio.type).toBe('audio/wav');
   expect(t.to(`POST ${API}/voice`)[0]!.body).toEqual({ text: 'Hi', voiceId: 'amy', speed: 1.2 });
   for (const c of t.calls) expect(c.headers.get('authorization')).toBe(`Bearer ${TOKEN}`);
@@ -59,4 +59,25 @@ it('cancels the job on the runner', async () => {
   await advance(6000); t.stop.abort();
   expect((await failure(run)).code).toBe('cancelled'); await advance(500);
   expect(t.to(`DELETE ${API}/jobs/j1`)).toHaveLength(1);
+});
+it('keeps limits separate per runner address', async () => {
+  const other = 'http://127.0.0.1:8828';
+  const s1 = setup({ [`GET ${API}/capabilities`]: caps({ voice: { available: true, maxChars: 200 }, talkingPhoto: { available: true, minSeconds: 1, maxSeconds: 8 } }) });
+  const s2 = server({ [`GET ${other}/v1/capabilities`]: caps({ voice: { available: true, maxChars: 900 }, talkingPhoto: { available: true, minSeconds: 2, maxSeconds: 20 } }) });
+  const c2 = context(s2.fetch, { token: TOKEN, url: other }).ctx;
+  await local.prepare!(s1.ctx);
+  await local.prepare!(c2);
+  expect([local.voice!.maxChars, local.talkingPhoto!.maxSeconds]).toEqual([900, 20]);
+  expect((await failure(local.talkingPhoto!.animate({ ...photo, durationSec: 10 }, s1.ctx))).code).toBe('invalid-input');
+});
+it('clears a stale resume ticket when the finished result is gone', async () => {
+  let cleared = false;
+  const s = server({
+    [`GET ${API}/capabilities`]: caps(),
+    [`GET ${API}/jobs/j1`]: json({ status: 'done' }),
+    [`GET ${API}/jobs/j1/result`]: json({ error: { code: 'not-found', message: 'gone' } }, 404),
+  });
+  const ctx = { ...context(s.fetch, { token: TOKEN }).ctx, job: { resume: 'j1', sending: async () => {}, accepted: async () => {}, over: async () => { cleared = true; } } };
+  await failure(local.talkingPhoto!.animate(photo, ctx));
+  expect(cleared).toBe(true);
 });

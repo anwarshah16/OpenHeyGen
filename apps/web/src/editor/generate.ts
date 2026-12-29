@@ -98,7 +98,7 @@ export function chargedBy(plan: ScenePlan, face: BoundProvider | null): string[]
 }
 export const cancelNote = (names: string[]): string => (names.length ? `Cancelled. ${names.join(' and ')} may still charge you for work already sent. Finished parts are kept.` : 'Cancelled. Finished parts are kept.');
 /** These fail the same way for every scene, so stop instead of repeating the error. */
-const isFatal = (e: unknown) => e instanceof ProviderError && (e.code === 'auth' || e.code === 'balance');
+export const isFatal = (e: unknown) => e instanceof ProviderError && (e.code === 'auth' || e.code === 'balance');
 
 export async function runScenes(plans: ScenePlan[], options: {
   signal: AbortSignal; face: BoundProvider | null;

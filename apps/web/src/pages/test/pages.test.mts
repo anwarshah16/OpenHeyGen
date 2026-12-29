@@ -40,7 +40,23 @@ describe('project files', () => {
     expect(await isReady(got)).toBe(true);
     for (const id of projectAssetIds(got)) expect(await other.assets.get(id)).toBeDefined();
   });
-  it('never exports the consent record', async () => { expect(await edit(() => undefined)).not.toContain('attestedAt'); });
+  it('never exports the consent record', async () => {
+    const text = await edit((f) => { f.project.aiLabel = false; });
+    expect(text).not.toContain('attestedAt');
+    expect(parseProjectFile(text).project.aiLabel).toBe(false);
+    const { project } = await sample(store);
+    const rec = await store.addAsset({ kind: 'audio', name: 'rec', blob: new Blob(['abc'], { type: 'audio/wav' }) });
+    project.scenes[0]!.audioAssetId = rec.id;
+    project.scenes[0]!.captionTiming = { durationSec: 1, ranges: [{ start: 0.1, end: 0.9 }] };
+    const exported = await (await exportProject(store, project)).text();
+    expect(exported).not.toContain('attestedAt');
+    const other = await openStore(`other-audio-${n}`);
+    const { project: imported } = await importProject(other, exported);
+    expect(imported.scenes[0]!.captionTiming).toEqual(project.scenes[0]!.captionTiming);
+    const damaged = JSON.parse(exported);
+    damaged.project.scenes[0].captionTiming.ranges[0].end = 2;
+    expect(() => parseProjectFile(JSON.stringify(damaged))).toThrow(/caption range/);
+  });
   it('keeps a confirmed avatar when its photo is identical, and never replaces it otherwise', async () => {
     const text = await edit(() => undefined);
     expect((await importProject(store, text)).unconfirmed).toHaveLength(0);
@@ -90,6 +106,11 @@ describe('projects', () => {
     expect(copy.scenes[0]).toMatchObject({ script: 'Bonjour.', take: null, audioAssetId: null, avatarId: 'person', voice: { voiceId: 'v' } });
     expect(s.take).not.toBeNull();
   });
+  it('keeps each scene speed and volume when the copy gets a new voice', async () => {
+    const { project } = await sample(store); const s = project.scenes[0]!; s.voice = { ...s.voice!, speed: 1.4, volume: 0.5 };
+    const voice = { providerId: 'p', voiceId: 'new', name: 'New', speed: 1, volume: 1 };
+    expect(translatedCopy(project, 'French', {}, voice).scenes[0]!.voice).toEqual({ ...voice, speed: 1.4, volume: 0.5 });
+  });
 });
 
 describe('templates', () => {
@@ -108,11 +129,31 @@ describe('scripts', () => {
   it('reads subtitles without times, numbers or tags', () => expect(parseScript('WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.000\n<i>Hello</i>\nthere.\n\n2\n00:00:03.000 --> 00:00:04.000\nBye.', 'a.vtt')).toEqual(['Hello there. Bye.']));
   it('leaves out Markdown headings', () => expect(parseScript('# Title\nIntro **bold**.\n\n---\n\n- Point', 'a.md')).toEqual(['Intro bold.', 'Point']));
   it('splits long text between sentences', () => expect(chunkSentences('One two three. Four five six. Seven.', 6)).toEqual(['One two three. Four five six.', 'Seven.']));
+  it('never splits a number or address between scenes', () => {
+    expect(chunkSentences('One two. Sales rose 3.5 percent.', 5)).toEqual(['One two.', 'Sales rose 3.5 percent.']);
+    expect(chunkSentences('Read it now. Go to example.com today.', 5)).toEqual(['Read it now.', 'Go to example.com today.']);
+  });
+  it('keeps every character when splitting', () => expect(chunkSentences('Wait. ...and then?! "Yes." 好。对！')).toEqual(['Wait. ...and then?! "Yes." 好。对！']));
+  it('splits full-width sentences that have no spaces', () => expect(chunkSentences('好。对！', 1)).toEqual(['好。', '对！']));
+  it('reads subtitle character codes as characters', () => {
+    expect(parseScript('WEBVTT\n\n00:01.000 --> 00:02.000\nTom &amp; Jerry&nbsp;&#39;live&#x27; &lt;now&gt; &unknown;', 'a.vtt')).toEqual(["Tom & Jerry 'live' <now> &unknown;"]);
+  });
+  it('reads the words of Markdown links, not their addresses', () => {
+    expect(parseScript('See [our guide](https://example.com/a_(b)) today. ![logo](logo.png)', 'a.md')).toEqual(['See our guide today.']);
+  });
   it('makes a title', () => { expect(titleFrom('  Hello there, everyone.\nMore')).toBe('Hello there, everyone'); expect(titleFrom('')).toBe('Untitled Video'); });
 });
 
 it('needs a choice and a tick for consent', () => {
   expect(consentFrom(NO_CONSENT)).toBeNull(); expect(consentFrom({ basis: 'self', ticked: false, note: '' })).toBeNull();
   expect(consentFrom({ basis: 'self', ticked: true, note: '' })).toMatchObject({ basis: 'self' });
+});
+it('keeps every letter of a title in the download name', () => {
+  for (const title of ['हिन्दी', 'বাংলা', 'ภาษาที่ดี', 'می\u200cروم', 'ශ්\u200dරී', 'Cafe\u0301']) expect(fileName(title, 'srt')).toBe(`${title}.srt`);
+  expect(fileName(`${'a'.repeat(79)}𠮷野`, 'mp4')).toBe(`${'a'.repeat(79)}𠮷.mp4`);
+});
+it('never says 60 minutes, 24 hours or 7 days ago', () => {
+  const ago = (seconds: number) => relativeTime(0, seconds * 1000);
+  expect([59, 60, 3590, 3600, 86_000, 86_400, 600_000, 604_800].map(ago)).toEqual(['just now', '1 minute ago', '59 minutes ago', '1 hour ago', '23 hours ago', 'yesterday', '6 days ago', 'last week']);
 });
 it('formats names and times', () => { expect(fileName('My / video: 1', 'mp4')).toBe('My-video-1.mp4'); expect(relativeTime(0, 7_200_000)).toBe('2 hours ago'); });

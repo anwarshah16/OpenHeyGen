@@ -1,5 +1,5 @@
 /** One catalogue supplies both the desktop navigation and the smaller disclosure panels. */
-import { BRAND } from '@openheygen/ui-theme';
+import { BRAND, BrandMark } from '@openheygen/ui-theme';
 import {
   ArrowRight, ArrowUpRight, CalendarDays, ChartColumn, ChevronDown, DatabaseBackup, FileBadge,
   GraduationCap, ListOrdered, LockKeyhole, Megaphone, Menu, MonitorPlay, Network, PlugZap,
@@ -11,12 +11,6 @@ import { workflows, type Launch, type Start, type WorkflowId } from '../common/w
 import { SourcePreview } from './source-preview.tsx';
 
 export const repo = (file = '') => BRAND.repoUrl + (file ? '/blob/main/' + file : '');
-
-export function SiteBrand({ onClick }: { onClick?: () => void }) {
-  return <a className="site-brand" href="#/" onClick={onClick}>
-    <img src="./icons/wordmark.svg" width={190} height={38} alt={BRAND.name} />
-  </a>;
-}
 
 export function GitHubMark({ size }: { size: number }) {
   return <img className="site-github-mark" src="./icons/github.svg" width={size} height={size} alt="" />;
@@ -175,13 +169,12 @@ export function SiteNavigation({ start }: { start: Start }) {
     }
   };
   return <header ref={header} className="site-header" onKeyDown={keys}
-    onPointerLeave={(e) => {
-      cancel();
-      // A tap also fires pointerleave, just before the click opens the menu.
-      if (e.pointerType === 'mouse' && !mobile && !pinned) timer.current = setTimeout(close, 150);
-    }}>
+    onPointerLeave={() => { cancel(); if (!mobile && !pinned) timer.current = setTimeout(close, 150); }}>
     <div className="site-nav">
-      <SiteBrand onClick={close} />
+      <a className="site-brand" href="#/" aria-label={BRAND.name} onClick={close}>
+        <span>{BRAND.words[0]}<BrandMark size={22} /></span>
+        <span>{BRAND.words[1]}</span>
+      </a>
       <nav className="site-links" id="site-links" data-open={mobile} aria-label="Primary">
         {sections.map((section, i) => <div key={section.name} className="site-disclosure" onPointerEnter={(e) => { if (e.pointerType === 'mouse') hover(i); }} onPointerLeave={cancel}>
           <button type="button" className="site-trigger" ref={(el) => { triggers.current[i] = el; }}
@@ -203,7 +196,7 @@ export function SiteNavigation({ start }: { start: Start }) {
         <button type="button" ref={drawer} className="site-toggle" aria-label={mobile ? 'Close menu' : 'Open menu'} aria-controls="site-links" aria-expanded={mobile}
           onClick={() => {
             if (mobile) close();
-            else { cancel(); setMobile(true); requestAnimationFrame(() => triggers.current[0]?.focus({ preventScroll: true })); }
+            else { setMobile(true); requestAnimationFrame(() => triggers.current[0]?.focus({ preventScroll: true })); }
           }}>
           {mobile ? <X size={20} /> : <Menu size={20} />}
         </button>

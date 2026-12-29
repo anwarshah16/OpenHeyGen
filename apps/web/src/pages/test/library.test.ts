@@ -1,11 +1,11 @@
 import 'fake-indexeddb/auto';
 import { openStore, type StudioStore } from '@openheygen/studio-core';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readable, styles } from '../brand/styles.ts';
 import { deleteForEver, draftProject, duplicateProject, patchProjects } from '../common/projects.ts';
 import { byLetter, exportTerms, filterTerms, mergeTerms, newTerm, parseTerms, readTerms, TERM_LIMIT, type Term } from '../glossary/terms.ts';
 import { addFolder, childrenOf, folderOf, folderPath, FOLDER_LIMIT, moveFolder, readFolders, removeFolder, renameFolder, type Folder } from '../projects/folders.ts';
-import { exportProject, importProject } from '../projects/project-file.ts';
+import { exportProject, importProject, toBlob } from '../projects/project-file.ts';
 
 let store: StudioStore; let n = 0;
 beforeEach(async () => { store = await openStore(`library-${n++}`); });
@@ -44,6 +44,25 @@ describe('trash', () => {
     expect(trashed.trashedAt).toBe(5); expect(() => duplicateProject(trashed)).toThrow('Restore it first');
     await patchProjects(store, [p.id], { trashedAt: null }); const back = (await store.projects.get(p.id))!;
     expect(back.trashedAt ?? null).toBeNull(); expect(back.scenes).toEqual(p.scenes); expect(await store.projects.list()).toHaveLength(1);
+  });
+  it('deletes replaced recordings with their project, and keeps the media library and recordings a copy uses', async () => {
+    const add = async (name: string, ownerId?: string) => { const a = await store.addAsset({ kind: 'audio', name, blob: new Blob([name], { type: 'audio/wav' }) }); if (ownerId) await store.assets.put({ ...a, ownerId, consent: { basis: 'self', attestedAt: 1 } }); return a.id; };
+    const gone = draftProject({ title: 'Gone' });
+    const [replaced, current, copied, music] = [await add('replaced', gone.id), await add('current', gone.id), await add('copied', gone.id), await add('music')];
+    gone.scenes[0]!.audioAssetId = current; const copy = duplicateProject(gone); copy.scenes[0]!.audioAssetId = copied;
+    await store.projects.put({ ...gone, trashedAt: 9 }); await store.projects.put(copy);
+    const list = vi.spyOn(store.assets, 'list'); await deleteForEver(store, [gone.id]); expect(list).not.toHaveBeenCalled(); list.mockRestore();
+    expect((await store.assets.list()).map((a) => a.id).sort()).toEqual([copied, music].sort()); expect(await store.assets.get(replaced)).toBeUndefined();
+  });
+  it('gives the voices and scenes of an imported project to it, and leaves music and pictures in the library', async () => {
+    const add = async (kind: 'audio' | 'image' | 'video', name: string) => (await store.addAsset({ kind, name, blob: new Blob([name], { type: { audio: 'audio/wav', image: 'image/png', video: 'video/mp4' }[kind] }) })).id;
+    const p = draftProject({ title: 'Shared' }); const s = p.scenes[0]!;
+    s.audioAssetId = await add('audio', 'recording'); s.background = { kind: 'image', assetId: await add('image', 'wall') }; p.music = { assetId: await add('audio', 'song'), name: 'song', volume: 0.3 };
+    await store.projects.put(p); const text = await (await exportProject(store, p)).text();
+    const { project } = await importProject(store, text);
+    const owned = await store.ownedAssetIds(project.id); expect(owned).toEqual([project.scenes[0]!.audioAssetId]);
+    await store.projects.put({ ...project, trashedAt: 9, scenes: [{ ...project.scenes[0]!, audioAssetId: null }] }); await deleteForEver(store, [project.id]);
+    expect(await store.assets.get(owned[0]!)).toBeUndefined(); expect(await store.assets.get(s.audioAssetId)).toBeDefined();
   });
   it('deletes for ever only what is in the trash, with files nothing else uses', async () => {
     const add = (name: string) => store.addAsset({ kind: 'image', name, blob: new Blob([name], { type: 'image/png' }) });
@@ -131,4 +150,15 @@ it('retains edits while moving across tabs and advances revisions within a clock
   await patchProjects(store, [p.id], { trashedAt: null });
   await deleteForEver(store, [p.id]);
   expect(await store.projects.get(p.id)).toMatchObject({ title: 'B', folderId: 'new', updatedAt: p.updatedAt + 4 });
+});
+
+it('reads media of any length in a project file, and refuses broken data', async () => {
+  for (const length of [0, 1, 24_575, 24_576, 24_577, 60_000]) {
+    const bytes = Buffer.from(Array.from({ length }, (_, i) => i % 251)); const data = bytes.toString('base64');
+    for (const text of [data, data.replace(/.{76}/g, '$&\n')]) {
+      const blob = toBlob({ data: text, type: 'image/png' });
+      expect(blob.type).toBe('image/png'); expect(Buffer.from(await blob.arrayBuffer()).equals(bytes)).toBe(true);
+    }
+  }
+  for (const data of ['?', 'A', `${'A'.repeat(32_766)}==${'A'.repeat(8)}`]) expect(() => toBlob({ data, type: 'image/png' })).toThrow('media');
 });

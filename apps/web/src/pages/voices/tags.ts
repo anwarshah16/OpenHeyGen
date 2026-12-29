@@ -11,6 +11,13 @@ export function speech(voice: Voice): { language?: string; accent?: string } {
   const named = /^(.+?)\s*\((.+)\)$/.exec(raw);
   return named ? { language: named[1]!, accent: accent || named[2]! } : { language: raw, ...(accent && { accent }) };
 }
+export const TAGS = [['age', 'Age'], ['style', 'Style'], ['use', 'Use']] as const;
+export type Tag = (typeof TAGS)[number][0];
+/** The source's own word, written to be read: "middle_aged" becomes "Middle aged". */
+export function tag(voice: Voice, kind: Tag): string | undefined {
+  const text = voice[kind]?.replace(/[\s_-]+/g, ' ').trim().toLowerCase();
+  return text ? text[0]!.toUpperCase() + text.slice(1) : undefined;
+}
 export const unique = (values: Array<string | undefined>) => [...new Set(values.filter((v): v is string => Boolean(v)))].sort();
 
 const LIKED = 'ov.voices';

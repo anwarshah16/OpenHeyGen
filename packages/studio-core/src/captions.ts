@@ -1,4 +1,4 @@
-import type { Project, Scene, SceneTake, Word } from '@openheygen/contracts';
+import type { CaptionTiming, Project, Scene, SceneTake, Word } from '@openheygen/contracts';
 import type { CaptionStyle } from './api.ts';
 import { estimateSpeechSeconds } from './speech.ts';
 import { isSilentScene } from './project.ts';
@@ -38,7 +38,9 @@ export function placeWords(words: readonly Word[], durationSec: number, offset =
 /** Seconds a scene lasts: the real take, or an estimate from the script before it is generated. */
 export function sceneDuration(scene: Scene): number {
   if (isSilentScene(scene)) return scene.silentDurationSec;
-  return scene.take ? scene.take.durationSec : Math.max(2, estimateSpeechSeconds(scene.script, scene.voice?.speed));
+  if (scene.take) return scene.take.durationSec;
+  if (scene.audioAssetId && scene.captionTiming && validCaptionTiming(scene.captionTiming)) return scene.captionTiming.durationSec;
+  return Math.max(2, estimateSpeechSeconds(scene.script, scene.voice?.speed));
 }
 
 export interface ScriptTrack {
@@ -48,16 +50,17 @@ export interface ScriptTrack {
 }
 
 export const wordKey = (text: string) => text.normalize('NFKC').toLowerCase().replace(/\p{P}/gu, '') || text;
-const tracks = new WeakMap<Scene, { words: Word[]; source: ScriptTrack['source']; duration: number; script: string; take: Scene['take']; recording: Scene['audioAssetId'] }>();
+const tracks = new WeakMap<Scene, { words: Word[]; source: ScriptTrack['source']; duration: number; script: string; take: Scene['take']; recording: Scene['audioAssetId']; timing: Scene['captionTiming'] }>();
 
 /** Scenes are immutable editor snapshots. Resolve once, even when painting many layers per frame. */
 function resolveTrack(scene: Scene) {
   const cached = tracks.get(scene);
   const duration = sceneDuration(scene);
   // Wrong captions are worse than a second look, so also check what they were made from.
-  if (cached && cached.script === scene.script && cached.take === scene.take && cached.recording === scene.audioAssetId && cached.duration === duration) return cached;
-  let words = scene.take?.words.length && !scene.audioAssetId ? scene.take.words : estimateWords(scene.script, duration);
-  let source: ScriptTrack['source'] = 'estimated';
+  if (cached && cached.script === scene.script && cached.take === scene.take && cached.recording === scene.audioAssetId && cached.timing === scene.captionTiming && cached.duration === duration) return cached;
+  const timed = timedCues(scene)?.flatMap((cue) => cue.words);
+  let words = timed ?? (scene.take?.words.length && !scene.audioAssetId ? scene.take.words : estimateWords(scene.script, duration));
+  let source: ScriptTrack['source'] = timed ? 'saved' : 'estimated';
   if (words === scene.take?.words) {
     // A service may omit punctuation, split words, expand numbers, or return part of the script.
     // Captions and the cue picker must show the script, including words respelled for the voice.
@@ -70,7 +73,7 @@ function resolveTrack(scene: Scene) {
       words = words.map((w, i) => ({ ...w, text: tokens[i]!.text, end: Math.min(duration, w.end) }));
     } else words = estimateWords(scene.script, duration);
   }
-  const track = { duration, words, source, script: scene.script, take: scene.take, recording: scene.audioAssetId };
+  const track = { duration, words, source, script: scene.script, take: scene.take, recording: scene.audioAssetId, timing: scene.captionTiming };
   tracks.set(scene, track);
   return track;
 }
@@ -84,7 +87,12 @@ export function sceneWords(scene: Scene): Word[] {
   return resolveTrack(scene).words;
 }
 
-export interface Cue { words: Word[]; start: number; end: number }
+const SENTENCE_END = /[.!?…。！？؟۔।]["'”’»)」』）]*$/u;
+/** Titles that come before a name, and letters with dots such as "U.S." or "e.g.". Their dot rarely ends a sentence. */
+const ABBREVIATION = /^["'“‘«(「『（]*(?:(?:Mr|Mrs|Ms|Dr|Prof|St|Mt|Gen|Col|Capt|Lt|Sgt|Sen|Rev|Hon|vs)\.|(?:\p{L}\.)+)$/u;
+const endsSentence = (word: string) => SENTENCE_END.test(word) && !ABBREVIATION.test(word);
+
+export interface Cue { words: Word[]; start: number; end: number; /** Set by hand, so it ends exactly there. */ exact?: boolean }
 export function buildCues(words: readonly Word[], maxChars = 42, maxSeconds = 5): Cue[] {
   const cues: Cue[] = [];
   let current: Word[] = [];
@@ -92,16 +100,69 @@ export function buildCues(words: readonly Word[], maxChars = 42, maxSeconds = 5)
   for (const w of words) {
     const last = current.at(-1);
     if (last && (joinWords([...current, w].map((x) => x.text)).length > maxChars || w.end - current[0]!.start > maxSeconds
-      || w.start - last.end > 0.7 || /[.!?…。！？؟۔।]["'”’»)」』）]*$/u.test(last.text))) flush();
+      || w.start - last.end > 0.7 || endsSentence(last.text))) flush();
     current.push(w);
   }
   flush();
   return cues;
 }
-/** The caption on screen now. It stays for a moment after the last word so short pauses do not flicker. */
+/** Keep editable lines independent of aspect ratio, playback speed and export format. */
+export function recordingCues(script: string, duration: number): Cue[] {
+  return buildCues(estimateWords(script, duration), 30, Infinity);
+}
+
+export function cueText(cue: Cue): string {
+  return joinWords(cue.words.map((word) => word.text));
+}
+
+const checked = new WeakMap<CaptionTiming, boolean>();
+/** Lines in order, inside the recording. Asked for on every frame, so each saved timing is only read once. */
+export function validCaptionTiming(timing: CaptionTiming): boolean {
+  let ok = checked.get(timing);
+  if (ok === undefined) checked.set(timing, ok = inOrder(timing));
+  return ok;
+}
+function inOrder(timing: CaptionTiming): boolean {
+  const { durationSec, ranges } = timing;
+  if (!Number.isFinite(durationSec) || durationSec <= 0 || !ranges.length) return false;
+  let end = 0;
+  for (const range of ranges) {
+    if (!Number.isFinite(range.start) || !Number.isFinite(range.end) ||
+        range.start < end || range.end <= range.start || range.end > durationSec) return false;
+    end = range.end;
+  }
+  return true;
+}
+
+export function timedCues(scene: Scene): Cue[] | null {
+  const timing = scene.captionTiming;
+  if (!scene.audioAssetId || !timing || !validCaptionTiming(timing)) return null;
+  const duration = scene.take?.durationSec ?? timing.durationSec;
+  if (duration <= 0) return null;
+  const lines = recordingCues(scene.script, timing.durationSec);
+  if (lines.length !== timing.ranges.length) return null;
+  const scale = duration / timing.durationSec;
+  return lines.map((line, index) => {
+    const range = timing.ranges[index]!;
+    const start = range.start * scale; const end = Math.min(duration, range.end * scale);
+    const span = line.end - line.start;
+    const words = line.words.map((word) => ({
+      text: word.text,
+      start: word.start === line.start ? start : start + (word.start - line.start) / span * (end - start),
+      end: word.end === line.end ? end : start + (word.end - line.start) / span * (end - start),
+    }));
+    return { start, end, words, exact: true };
+  });
+}
+
+export function sceneCues(scene: Scene, maxChars: number, maxSeconds = 5): Cue[] {
+  return timedCues(scene) ?? buildCues(sceneWords(scene), maxChars, maxSeconds);
+}
+
+/** Estimated captions linger briefly. An edited end is a hard stop, even in a short pause. */
 export function cueAt(cues: readonly Cue[], time: number): Cue | undefined {
   const cue = cues.findLast((c) => c.start <= time);
-  return cue && time < cue.end + 0.35 ? cue : undefined;
+  return cue && time < cue.end + (cue.exact ? 0 : 0.35) ? cue : undefined;
 }
 
 const stamp = (ms: number) => {
@@ -127,8 +188,8 @@ export function buildSrt(project: Project, vtt = false): string {
   const cues: Word[] = [];
   let offset = 0;
   for (const scene of project.scenes) {
-    for (const cue of buildCues(sceneWords(scene), 74, 6)) {
-      cues.push({ start:offset+cue.start, end:offset+cue.end, text:joinWords(cue.words.map(w=>w.text)) });
+    for (const cue of sceneCues(scene, 74, 6)) {
+      cues.push({ start:offset+cue.start, end:offset+cue.end, text:cueText(cue) });
     }
     offset += sceneDuration(scene);
   }

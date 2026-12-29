@@ -18,6 +18,7 @@ export function PlayVoice({
   language,
   cache,
   rendered,
+  readyMade,
   disabled,
   onBusy,
   className,
@@ -32,6 +33,8 @@ export function PlayVoice({
   language?: string;
   cache?: NarrationCache;
   rendered?: Blob | null;
+  /** Use the free sample of the source where the voice has one, instead of making `text`. */
+  readyMade?: boolean;
   disabled?: boolean;
   onBusy?: (busy:boolean) => void;
   onChoose?: () => void;
@@ -65,7 +68,12 @@ export function PlayVoice({
     }
     void preview.toggle(key, async (ctx) => {
       if (rendered) return rendered;
-      const { estimate, count, make } = narration(stage, voice, text, cache, language);
+      if (readyMade && voice.speed === 1 && !voice.pitch && !voice.tuning) {
+        const listed = (await stage.listVoices({ credentials: source.credentials, ...ctx })).find(v => v.id === voice.voiceId);
+        ctx.signal.throwIfAborted();
+        if (listed?.previewUrl) return listed.previewUrl;
+      }
+      const { estimate, count, make } = narration(stage, voice, text, cache, language, source.credentials);
       if (
         count > 0 && (estimate.usd !== 0 || source.adapter.manifest.location === 'remote') &&
         !confirm(`Send this sample to ${source.adapter.manifest.name} in ${count} ${count === 1 ? 'part' : 'parts'}? Estimated cost is ${money(estimate)}`)

@@ -1,0 +1,11 @@
+.ed-captime { display: grid; gap: 8px; min-width: 0; }
+.ed-captime p { margin: 0; overflow-wrap: anywhere; }
+.ed-captime label { display: grid; gap: 5px; min-width: 0; font-size: 13px; }
+.ed-captime select, .ed-captime input[type=number] {
+  min-width: 0; width: 100%; padding: 7px; border-radius: var(--r-m);
+  border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+  font: inherit; font-variant-numeric: tabular-nums;
+}
+.ed-waveform { width: 100%; height: 64px; border-radius: var(--r-m); background: var(--surface-2); touch-action: pan-y; cursor: ew-resize; }
+.ed-edge { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 6px; }
+.ed-edge input[type=range] { grid-column: 1 / -1; margin: 0; width: 100%; accent-color: var(--accent); }

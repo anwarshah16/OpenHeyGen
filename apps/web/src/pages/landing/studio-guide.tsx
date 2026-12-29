@@ -6,7 +6,7 @@ import { useApp } from '../../services.tsx';
 import { STAGE_NAMES } from '../common/sources.tsx';
 import type { Start } from '../common/workflows.ts';
 import { icons, stageIcons } from '../../icons.ts';
-import { GitHubMark, repo, SiteBrand } from './navigation.tsx';
+import { GitHubMark, repo } from './navigation.tsx';
 
 const workflows: Array<[string, LucideIcon, string, string, string, string]> = [
   ['Write a storyboard', icons.agent, 'Start with a brief or a finished script. Rearrange scenes and review the words before your presenter says them.', 'hero-studio', 'Draft a scene plan', '#/agent'],
@@ -84,7 +84,7 @@ export function StudioGuide({ start }: { start: Start }) {
 
     <footer className="site-footer">
       <div className="site-width">
-        <div><SiteBrand />
+        <div><a className="site-brand" href="#/"><img src="./icons/wordmark.svg" width={190} height={38} alt={BRAND.name} /></a>
           <p>{BRAND.tagline}</p>
           <p>Independent project. Not affiliated with HeyGen.</p>
           <a href={repo('LICENSE')} target="_blank" rel="noreferrer">Apache 2.0 licence <ArrowUpRight size={14} /></a>

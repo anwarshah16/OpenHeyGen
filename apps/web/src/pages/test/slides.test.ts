@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { extractNotes, importSlide, manualSlides, studioSlide, writtenSlides } from '../slides/outline.ts';
+import { splitSentences } from '../slides/sentences.ts';
 
 test('notes use verbatim key sentences and preserve narration',()=>{
   const notes='The lecture began. Corals support reef ecosystems. We took a break.';
@@ -15,6 +16,22 @@ test('a one-line response preserves the entire narration when deriving a heading
   const slide=writtenSlides([text]).slides[0]!;
   expect(slide.script).toBe(text);
   expect(slide.body).toBe(text);
+});
+test('a paragraph without a heading becomes a title and up to four points, and is spoken in full',()=>{
+  const slide=(text:string)=>{const {heading,body,script}=writtenSlides([text]).slides[0]!;expect(script).toBe(text);return [heading,...body.split('\n')];};
+  expect(slide('Boil the water. Use fresh water. Wait for the bubbles.')).toEqual(['Boil the water','Use fresh water.','Wait for the bubbles.']);
+  expect(slide('Title. One. Two. Three. Four. Five. Six.')).toEqual(['Title','One.','Two.','Three.','Four.']);
+  expect(slide('朝の準備。お湯を沸かします。茶葉を入れます。')).toEqual(['朝の準備','お湯を沸かします。','茶葉を入れます。']);
+  const long='A '+'very '.repeat(30)+'long opening. Then more.';
+  expect(writtenSlides([long]).slides[0]!.body).toBe(long);
+});
+test('the full stop of a title, an initial, "e.g." or "No. 1" does not end a sentence, but the answer "No." does',()=>{
+  expect(splitSentences('Meet Dr. Smith today. He knows tea.')).toEqual(['Meet Dr. Smith today.','He knows tea.']);
+  expect(splitSentences('Books by J. K. Rowling. They sell well.')).toEqual(['Books by J. K. Rowling.','They sell well.']);
+  expect(splitSentences('Tools help, e.g. Hammers. Use them.')).toEqual(['Tools help, e.g. Hammers.','Use them.']);
+  expect(splitSentences('Meet the No. 1 Team. They win.')).toEqual(['Meet the No. 1 Team.','They win.']);
+  expect(splitSentences('Is it safe? No. We must act.')).toEqual(['Is it safe?','No.','We must act.']);
+  expect(extractNotes('Meet Dr. Smith today. He knows tea well.').slides[0]!.heading).toContain('Dr. Smith');
 });
 test('PDF review retains the rendered image and permits new narration',()=>{
   const picture=new Blob(['sample']);

@@ -108,3 +108,13 @@ test('tidies allowed origins and refuses broad ones', async (t) => {
   assert.deepEqual(loadConfig(['--allow-origin', 'https://b.example/x'], env).allowOrigins, ['https://a.example', 'https://b.example']);
   assert.equal(loadConfig([], env).port, 7717);
 });
+
+test('says which saved setting or plugin folder is wrong', async (t) => {
+  const home = await tempDir(t); const env = { OPENHEYGEN_HOME: home };
+  assert.equal(loadConfig(['--plugins', home], env).pluginRoots[1], home);
+  const missing = join(home, 'nope');
+  writeFileSync(join(home, 'a-file'), '');
+  for (const folder of [missing, join(home, 'a-file')]) assert.throws(() => loadConfig(['--plugins', folder], env), (e) => e.message.includes(`no plugin folder at ${folder}`));
+  writeFileSync(join(home, 'runner.json'), '{"allowOrigins":"https://a.example"}');
+  assert.throws(() => loadConfig([], env), /"allowOrigins" in .*runner\.json must be a list/);
+});

@@ -18,6 +18,12 @@ function captureError(kind: Kind, error:unknown) {
   return error;
 }
 
+const second = (signal:AbortSignal) => new Promise<void>((resolve,reject)=>{
+  const stop=()=>{clearTimeout(timer);reject(signal.reason);};
+  const timer=setTimeout(()=>{signal.removeEventListener('abort',stop);resolve();},1000);
+  signal.addEventListener('abort',stop,{once:true});
+});
+
 /** One recorder per request. A track granted after cancellation is released before it can start. */
 export function useCapture(kind:Kind) {
   const {run,cancel,busy,error,fail} = useTask();
@@ -25,6 +31,7 @@ export function useCapture(kind:Kind) {
   const [since,startClock] = useState<number>();
   const [seconds,show] = useState(0);
   const [paused,mark] = useState(false);
+  const [count,setCount] = useState(0);
   const pause = useRef<{ at?:number; skipped:number }>({skipped:0});
   const elapsed = (start:number) => ((pause.current.at ?? performance.now()) - start - pause.current.skipped) / 1000;
   const toggle = () => {
@@ -37,7 +44,7 @@ export function useCapture(kind:Kind) {
       pause.current.at=undefined; mark(false);
     }
   };
-  const discard = useCallback(()=>{cancel();startClock(undefined);show(0);},[cancel]);
+  const discard = useCallback(()=>{cancel();startClock(undefined);show(0);setCount(0);},[cancel]);
   const finish = useCallback(()=>{
     const capture=current.current;
     if(capture && capture.state!=='inactive') capture.stop();
@@ -55,7 +62,8 @@ export function useCapture(kind:Kind) {
     const timer=setInterval(()=>show(Math.floor(elapsed(since))),200);
     return ()=>clearInterval(timer);
   },[since]);
-  const record = (microphone=kind==='microphone')=>run(async({signal}):Promise<Captured>=>{
+  /** countFrom waits that many seconds after permission is given. Nothing is recorded until it ends. */
+  const record = (microphone=kind==='microphone',countFrom=0)=>run(async({signal}):Promise<Captured>=>{
     if(!navigator.mediaDevices || typeof MediaRecorder==='undefined') throw new Error('This browser cannot record. Upload a file instead.');
     const tracks: MediaStreamTrack[]=[];
     let recorder:MediaRecorder|undefined;
@@ -81,7 +89,11 @@ export function useCapture(kind:Kind) {
       const selected:MediaStreamTrack[]=[];
       if(kind==='screen') selected.push(await request('screen'));
       if(microphone) selected.push(await request('microphone'));
-      if(selected.some(t=>t.readyState==='ended')) throw new Error('Sharing ended before recording began. Choose the source again.');
+      for(let left=countFrom;left>0;left--) { setCount(left); await second(signal); }
+      setCount(0);
+      if(selected.some(t=>t.readyState==='ended')) throw new Error(kind==='screen'
+        ? 'Sharing ended before recording began. Choose the source again.'
+        : 'The microphone stopped before recording began. Check it, then try again.');
       const media=new MediaStream(selected);
       const capture = recorder = new MediaRecorder(media);
       current.current=capture;
@@ -108,5 +120,5 @@ export function useCapture(kind:Kind) {
       if(!signal.aborted)startClock(undefined);
     }
   });
-  return {record,discard,finish,toggle,paused,active:since!==undefined,busy,seconds,error};
+  return {record,discard,finish,toggle,paused,active:since!==undefined,busy,seconds,count,error};
 }

@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 import 'fake-indexeddb/auto';
+import { ProviderError } from '@openheygen/contracts';
 import { generateScene, openStore, renderProject } from '@openheygen/studio-core';
 import { afterEach, expect, test, vi } from 'vitest';
 import type { AppServices } from '../../services.tsx';
 import { draftProject } from '../common/projects.ts';
 import { setUpBrowser } from '../../test/browser.ts';
 import { queue, runBatch } from './queue.ts';
+import { batchRows } from './state.ts';
 
 vi.mock('@openheygen/studio-core', async load => ({
   ...await load<typeof import('@openheygen/studio-core')>(),
@@ -75,6 +77,20 @@ test('a broken first job leaves a later success untouched when retrying just tha
   const results=await job.app.store.exports.list();
   expect(results).toHaveLength(2);
   expect(results).toContainEqual(saved);
+  expect(queue.get()).toEqual([]);
+});
+
+test('an empty balance stops the batch, and the videos that did not start can be resumed',async()=>{
+  const job=await setup();
+  vi.spyOn(window,'confirm').mockReturnValue(true);
+  const take={ inputHash:'sample',durationSec:1,segments:[],words:[],talkingPhotoProviderId:null,createdAt:1 };
+  vi.mocked(generateScene).mockRejectedValueOnce(new ProviderError('demo','balance','Your balance is empty.')).mockResolvedValue(take);
+  vi.mocked(renderProject).mockResolvedValue({blob:new Blob(['demo']),mimeType:'video/webm',durationSec:1});
+  await expect(runBatch(job)).rejects.toThrow(/balance is empty.*1 video did not start/);
+  expect(generateScene).toHaveBeenCalledTimes(1);
+  expect(batchRows.get().map(row=>row.status)).toEqual(['failed','paused']);
+  await runBatch({...job,projects:undefined});
+  expect(await job.app.store.exports.list()).toHaveLength(2);
   expect(queue.get()).toEqual([]);
 });
 

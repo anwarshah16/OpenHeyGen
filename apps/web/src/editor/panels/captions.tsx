@@ -4,11 +4,12 @@ import { Slider } from '@openheygen/ui-theme';
 import type { CSSProperties } from 'react';
 import { AiLabelSwitch, percent } from '../controls.tsx';
 import { useEditor } from '../context.tsx';
+import { CaptionTimingEditor } from './caption-timing.tsx';
 
 /** Lights up word by word, the way captions follow the voice. */
 const SAMPLE = [['Say', 'it', 'in'], ['your', 'words']];
 export default function CaptionsPanel() {
-  const { state, project, live } = useEditor(); const { captions } = project;
+  const { state, project, live, scene } = useEditor(); const { captions } = project;
   const estimated = live.scenes.some(s => s.script && ['estimated','mixed'].includes(scriptTrack(s).source));
   const set = (patch: Partial<CaptionSettings>, key?: string) => state.update((p) => ({ ...p, captions: { ...p.captions, ...patch } }), key ? { key } : {});
   return <>
@@ -24,6 +25,7 @@ export default function CaptionsPanel() {
       </label>
     </>}
     <p className="small muted">{estimated && 'Some word times are estimated. '}Download SRT or WebVTT from the project menu even when captions are hidden.</p>
+    {scene.audioAssetId && <CaptionTimingEditor key={scene.id + ':' + scene.audioAssetId} scene={scene} />}
     <AiLabelSwitch />
   </>;
 }

@@ -72,6 +72,11 @@ test('still frames are reusable only until a layer, caption, spoken word or scen
   expect(key(0.25)).toEqual(key(0.75));
   project.captions.enabled = false;
   expect(key(0.25)).toEqual(key(0.75));
+  // A layer that follows motion keys moves on every frame.
+  scene.elements[0]!.from = 0; scene.elements[0]!.to = 1;
+  expect(key(0.25)).toEqual(key(0.75));
+  scene.elements[0]!.keyframes = [{ at: 0, dx: 0, dy: 0, scale: 1, opacity: 1, curve: 'linear' }, { at: 1, dx: 0.2, dy: 0, scale: 1, opacity: 1, curve: 'linear' }];
+  expect(key(0.25)).not.toEqual(key(0.75));
 });
 
 const opts = {

@@ -2,6 +2,9 @@
 import { useSyncExternalStore } from 'react';
 export interface Route { page: string; id: string | null; query: URLSearchParams }
 const read = () => location.hash || '#/';
+function safeDecode(value: string): string {
+  try { return decodeURIComponent(value); } catch { return value; }
+}
 export function parseRoute(hash: string): Route {
   const [path = '', q = ''] = hash.replace(/^#\/?/, '').split('?');
   const [page = '', id] = path.split('/');
@@ -17,7 +20,7 @@ export function parseRoute(hash: string): Route {
   }
   if (page === 'tool' && (id === 'powerpoint-to-video' || id === 'ai-podcast-generator'))
     return { page: id === 'powerpoint-to-video' ? 'slides' : 'podcast', id: null, query: new URLSearchParams(q) };
-  return { page: page || 'landing', id: id ? decodeURIComponent(id) : null, query: new URLSearchParams(q) };
+  return { page: page || 'landing', id: id ? safeDecode(id) : null, query: new URLSearchParams(q) };
 }
 function subscribe(onChange: () => void) {
   // Back can restore the previous URL before the queued hashchange fires.

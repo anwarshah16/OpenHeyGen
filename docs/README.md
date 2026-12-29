@@ -14,7 +14,7 @@ Start with [your first presenter video](getting-started.md). You can record a vo
 | Make pictures, clips or voiceovers | [Creative Studio](tools/creative-studio.md) |
 | Prepare another language version | [Translate videos](tools/translate-videos.md) |
 | Reuse a sequence of steps or render several projects | [Workflows](tools/workflows.md) and [Batch Mode](tools/batch-mode.md) |
-| Organize, back up or share work | [Projects](tools/projects.md) |
+| Organize, back up or share work | [Projects](tools/projects.md) and [Back up and restore](backup.md) |
 
 Browse [all tool guides](tools/README.md) for step-by-step instructions and supported file types.
 

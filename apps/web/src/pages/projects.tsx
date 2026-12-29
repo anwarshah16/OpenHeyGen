@@ -19,7 +19,7 @@ import { useUndo } from './common/undo.tsx';
 import { useTask } from './common/use-task.ts';
 import { dragStart, useDrop, type Dragged } from './projects/drag.ts';
 import { FolderRow } from './projects/folder-row.tsx';
-import { addFolder, childrenOf, folderOf, folderPath, folderStore, moveFolder, removeFolder, renameFolder, type Folder } from './projects/folders.ts';
+import { addFolder, childrenOf, folderOf, folderPath, folderStore, moveFolder, removeFolder, renameFolder, restoreFolder, type Folder } from './projects/folders.ts';
 import { MoveDialog } from './projects/move-dialog.tsx';
 import { exportProject, importProject, MAX_FILE_BYTES } from './projects/project-file.ts';
 import './projects/projects.css';
@@ -95,7 +95,8 @@ function Library({ folderId }: { folderId: string | null }) {
     // The ones in the trash go along, so that restoring them later puts them somewhere that exists.
     const inIt = (await store.projects.list()).filter((p) => p.folderId === f.id).map((p) => p.id);
     await patchProjects(store, inIt, { folderId: next.parentId }); folderStore.set(next.folders);
-    undo.offer({ label: `Deleted the folder "${f.name}". Its projects were kept`, key: f.id, undo: async () => { folderStore.set(before); await patchProjects(store, inIt, { folderId: f.id }); } });
+    const children = before.filter((x) => x.parentId === f.id).map((x) => x.id);
+    undo.offer({ label: `Deleted the folder "${f.name}". Its projects were kept`, key: f.id, undo: async () => { folderStore.set(restoreFolder(folderStore.get(), f, children)); await patchProjects(store, inIt, { folderId: f.id }); } });
     if (here?.id === f.id) go(next.parentId ? `projects/${encodeURIComponent(next.parentId)}` : 'projects');
   });
   const rename = (p: Project, title: string) => task.run(async () => { await patchProjects(store, [p.id], { title, updatedAt: Date.now() }); setRenaming(null); });

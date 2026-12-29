@@ -111,6 +111,18 @@ test('permission for a recording from the first release moves to the recording',
   expect((await next.assets.get(unasked.id))!.consent).toBeUndefined(); expect(await next.projects.list()).toHaveLength(1);
 });
 
+test('finds the files made for a project without reading them, in a database from before too', async () => {
+  const v1: DbMigration = (db) => { for (const n of ['projects', 'avatars', 'assets', 'brandKits', 'exports']) db.createObjectStore(n, { keyPath: 'id' }); };
+  const old = await openStore('owned', [v1]); const blob = new Blob(['abc'], { type: 'audio/wav' });
+  const file = (id: string, ownerId?: string) => ({ id, kind: 'audio' as const, name: id, blob, createdAt: 1, ...(ownerId ? { ownerId } : {}) });
+  for (const a of [file('mine', 'p1'), file('other', 'p2'), file('free')]) await old.assets.put(a);
+  const next = await openStore('owned'); await next.assets.put(file('later', 'p1'));
+  const reads = [vi.spyOn(IDBObjectStore.prototype, 'getAll'), vi.spyOn(IDBObjectStore.prototype, 'get')];
+  expect((await next.ownedAssetIds('p1')).sort()).toEqual(['later', 'mine']); expect(await next.ownedAssetIds('nobody')).toEqual([]);
+  for (const read of reads) { expect(read).not.toHaveBeenCalled(); read.mockRestore(); }
+  expect(await (await next.assets.get('mine'))!.blob.text()).toBe('abc');
+});
+
 test('one unreadable project does not hide the others', async () => {
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   const store = await openStore('future');
@@ -177,12 +189,15 @@ test('upgrading a version three workspace keeps existing work and stores indepen
 });
 
 test('two connections check revisions and write in the same transaction', async () => {
-  const first = await openStore('draft-race'), second = await openStore('draft-race');
+  const first = await openStore('draft-race');
   const project = { ...createProject(), updatedAt: 9 };
   await first.projects.put(project);
+  const second = await openStore('draft-race');
+  // Each tab hears its own write at once and the other tab's write a moment later.
   const writes: string[] = [];
-  first.subscribe(c => writes.push(c));
-  second.subscribe(c => writes.push(c));
+  const heard = (...expected: string[]) => vi.waitFor(() => expect([...writes].sort()).toEqual(expected));
+  first.subscribe(c => writes.push('first ' + c));
+  second.subscribe(c => writes.push('second ' + c));
   const results = await Promise.allSettled([first, second].map((store, i) => store.changeProject!(project.id, p => {
     if (p?.updatedAt !== 9) throw new Error('Another tab has saved changes.');
     return { ...p, updatedAt: 10, title: 'Draft ' + i };
@@ -195,8 +210,16 @@ test('two connections check revisions and write in the same transaction', async 
   await expect(second.changeProject!(project.id, () => ({ ...project, id: 'different' }))).rejects.toThrow('another project');
   expect(await second.projects.get(project.id)).toEqual(latest);
   expect(await second.projects.get('different')).toBeUndefined();
-  expect(writes).toEqual(['projects']);
+  await heard('first projects', 'second projects');
   await first.changeProject!(project.id, () => null);
   expect(await second.projects.get(project.id)).toBeUndefined();
-  expect(writes).toEqual(['projects','projects']);
+  // An edit that was refused or changed nothing would have been heard before this one.
+  await heard('first projects', 'first projects', 'second projects', 'second projects');
+});
+test('tells other tabs about writes', async () => {
+  const here = await openStore('tabs'); const there = await openStore('tabs'); const seen: string[] = [];
+  there.subscribe((c) => seen.push(c));
+  await here.projects.put({ ...createProject(), id: 'p' });
+  await here.projects.remove('p');
+  await vi.waitFor(() => expect(seen).toEqual(['projects', 'projects']));
 });

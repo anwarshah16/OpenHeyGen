@@ -245,3 +245,58 @@ for(const transient of [true,false]) test('a virtual tab with '+(transient?'init
   expect(await page.evaluate(()=>window.checked[0])).toBe(670);
   await expect.poll(()=>page.evaluate(()=>window.checkedTrack.readyState)).toBe('ended');
 });
+
+const LONG='We picked every apple in the orchard before the first frost came down. '.repeat(14).trim();
+const top=dialog=>dialog.getByRole('region',{name:'Teleprompter'}).evaluate(el=>el.scrollTop);
+for(const [width,motion] of [[1440,'no-preference'],[390,'reduce'],[320,'reduce']]){
+  test('the teleprompter counts down, scrolls with the recording and keeps its settings at '+width,async({page})=>{
+    await page.emulateMedia({reducedMotion:motion});
+    await open(page,width);
+    await page.getByLabel('Script for scene 1',{exact:true}).fill(LONG);
+    await button(page,'Record narration').click();
+    const dialog=page.getByRole('dialog');
+    await dialog.getByRole('slider',{name:'Scroll speed'}).fill('2');
+    await dialog.getByRole('slider',{name:'Text size'}).fill('40');
+    await button(dialog,'Rehearse').click();
+    await expect.poll(()=>top(dialog)).toBeGreaterThan(20);
+    expect(await page.evaluate(()=>window.tried)).toEqual([]);
+    await button(dialog,'Stop rehearsing').click();
+
+    await button(dialog,'Start recording').click();
+    await expect(dialog.getByRole('status')).toHaveText(/Recording starts in [321]/);
+    expect(await top(dialog)).toBe(0);
+    expect(await page.evaluate(()=>window.recordings)).toEqual([]);
+    await expect(button(dialog,'Stop')).toBeVisible();
+    await expect.poll(()=>top(dialog)).toBeGreaterThan(20);
+    await button(dialog,'Pause scrolling').click();
+    const still=await top(dialog);
+    await page.waitForTimeout(600);
+    expect(await top(dialog)).toBe(still);
+    await button(dialog,'Continue scrolling').click();
+    await expect.poll(()=>top(dialog)).toBeGreaterThan(still);
+    await button(dialog,'Stop').click();
+    await expect(button(dialog,'Use recording')).toBeEnabled();
+    await expect.poll(()=>tracks(page)).toEqual(['ended']);
+    expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
+
+    await page.keyboard.press('Escape');
+    await button(page,'Record narration').click();
+    await expect(dialog.getByRole('slider',{name:'Scroll speed'})).toHaveValue('2');
+    await expect(dialog.getByRole('slider',{name:'Text size'})).toHaveValue('40');
+  });
+}
+
+test('cancelling the countdown releases the microphone and records nothing',async({page})=>{
+  await open(page);
+  await button(page,'Record narration').click();
+  const dialog=page.getByRole('dialog');
+  await button(dialog,'Start recording').click();
+  await button(dialog,'Cancel countdown').click();
+  await expect.poll(()=>tracks(page)).toEqual(['ended']);
+  await page.waitForTimeout(3200);
+  expect(await page.evaluate(()=>window.recordings)).toEqual([]);
+  await dialog.getByRole('switch',{name:'Count down from 3 before recording'}).uncheck();
+  await button(dialog,'Start recording').click();
+  await expect(button(dialog,'Cancel recording')).toBeVisible({timeout:1500});
+});

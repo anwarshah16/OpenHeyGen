@@ -2,7 +2,7 @@
 import {
   MOTION_CURVES, PROJECT_SCHEMA_VERSION, readNotes, type Asset, type AssetKind, type Avatar, type Background, type LayerCue, type Project, type Scene, type SceneElement, type SceneTake, type VideoSettings, type VoiceChoice,
 } from '@openheygen/contracts';
-import { checkReferences, hasConsent, references, sceneInputHash, scriptTrack, seenBySource, type StudioStore } from '@openheygen/studio-core';
+import { checkReferences, hasConsent, references, sceneInputHash, scriptTrack, seenBySource, validCaptionTiming, type StudioStore } from '@openheygen/studio-core';
 import { decodeEdition, projectBrand, remapEdition, validateFiles } from '../brand/portable.ts';
 import { projectAssetIds, takeInputs } from '../common/projects.ts';
 
@@ -22,9 +22,10 @@ export async function toBase64(blob: Blob): Promise<string[]> {
   return parts;
 }
 /** A project can outlive a picture or avatar it used. Leave those out so the file opens cleanly. Its folder and the trash belong to this browser. */
-function withoutMissing({ folderId: _folder, trashedAt: _trashed, ...p }: Project, has: (id: string) => boolean, avatarIds: Set<string>): Project {
+export function withoutMissing({ folderId: _folder, trashedAt: _trashed, ...p }: Project, has: (id: string) => boolean, avatarIds: Set<string>): Project {
   return { ...p, brandKitId: null, music: p.music && has(p.music.assetId) ? p.music : null, scenes: p.scenes.map((s) => ({
     ...s, avatarId: s.avatarId && avatarIds.has(s.avatarId) ? s.avatarId : null, audioAssetId: s.audioAssetId && has(s.audioAssetId) ? s.audioAssetId : null,
+    captionTiming: s.audioAssetId && has(s.audioAssetId) ? s.captionTiming : null,
     background: s.background.kind === 'image' && !has(s.background.assetId) ? { kind: 'color', color: '#ffffff' } : s.background,
     elements: s.elements.filter((e) => e.type !== 'image' || has(e.assetId)).map(e => e.type === 'image' && e.clipAssetId && !has(e.clipAssetId) ? { ...e, clipAssetId:null, video:undefined } : e),
     take: s.take?.segments.every((t) => has(t.audioAssetId) && (!t.videoAssetId || has(t.videoAssetId))) ? s.take : null,
@@ -165,7 +166,18 @@ function readScene(v: unknown, at: string): Scene {
   const style = s.interactionStyle === undefined ? null : obj(s.interactionStyle, at);
   if (style && !/^#[0-9a-f]{6}$/i.test(str(style.accent, at, 7))) throw damaged(at);
   const quiz = s.quiz !== undefined ? obj(s.quiz, at) : null;
+  const captionTiming = maybe(s.captionTiming, (value) => {
+    const timing = obj(value, `${at} caption timing`);
+    const durationSec = num(timing.durationSec, `${at} caption duration`, 0, DAY);
+    const ranges = list(timing.ranges, `${at} caption range`, 100_000, (range, label) => {
+      const r = obj(range, label);
+      return { start: num(r.start, label, 0, durationSec), end: num(r.end, label, 0, durationSec) };
+    });
+    if (!s.audioAssetId || !validCaptionTiming({ durationSec, ranges })) throw damaged(`${at} caption timing`);
+    return { durationSec, ranges };
+  });
   const scene: Scene = {
+    ...(captionTiming && { captionTiming }),
     ...(s.silentDurationSec !== undefined && { silentDurationSec: num(s.silentDurationSec, at, 0.1, 3600) }),
     ...(s.compositions!==undefined&&{compositions:list(s.compositions,at,16,(value,part)=>{
       const item=obj(value,part);
@@ -277,9 +289,20 @@ export function parseProjectData(raw: unknown): ProjectFile {
   return { project, assets, avatars };
 }
 export function toBlob({ data, type }: Pick<FileAsset,'data'|'type'>): Blob {
-  let bytes: string;
-  try { bytes = atob(data); } catch { throw damaged('media'); }
-  return new Blob([Uint8Array.from(bytes, (c) => c.charCodeAt(0))], { type });
+  // Decode in multiples of 4 base64 characters to avoid allocating one huge binary string for large media.
+  const chunks: Uint8Array<ArrayBuffer>[] = [];
+  const text = /\s/.test(data) ? data.replace(/\s+/g, '') : data;
+  try {
+    for (let i = 0; i < text.length; i += 32_768) {
+      const bin = atob(text.slice(i, i + 32_768));
+      // Padding is only allowed at the very end.
+      if (i + 32_768 < text.length && bin.length !== 24_576) throw damaged('media');
+      const out = new Uint8Array(bin.length);
+      for (let j = 0; j < bin.length; j++) out[j] = bin.charCodeAt(j);
+      chunks.push(out);
+    }
+  } catch { throw damaged('media'); }
+  return new Blob(chunks, { type });
 }
 async function sameBytes(a: Blob, b: Blob): Promise<boolean> {
   if (a.size !== b.size) return false;
@@ -310,11 +333,15 @@ export async function importProject(store: StudioStore, text: string): Promise<{
       avatarIds.set(a.id, crypto.randomUUID());
     }
     const needed = new Set([...projectAssetIds(file.project), ...file.avatars.filter((a) => avatarIds.get(a.id) !== a.id).map((a) => a.photoAssetId)]);
+    // Recordings, voices and scenes go when the project does. Music and pictures stay in the library for other projects.
+    const id = crypto.randomUUID(); const library = new Set([file.project.music?.assetId, ...file.avatars.map((a) => a.photoAssetId)]);
+    const made = new Set(file.project.scenes.flatMap((s) => [s.audioAssetId, ...(s.take?.segments.flatMap((t) => [t.audioAssetId, t.videoAssetId]) ?? [])]).filter((x) => x && !library.has(x)));
     for (const a of file.assets) {
       const blob = blobs.get(a.id);
       if (!blob || !needed.has(a.id)) continue;
       const saved = await store.addAsset({ kind: a.kind, name: a.name, blob });
       added.push(saved.id); assetIds.set(a.id, saved.id);
+      if (made.has(a.id)) await store.assets.put({ ...saved, ownerId: id });
     }
     const asset = (old: string) => assetIds.get(old) ?? old;
     for (const a of file.avatars) {
@@ -330,7 +357,7 @@ export async function importProject(store: StudioStore, text: string): Promise<{
     })));
     const project: Project = { ...file.project,
       ...file.project.brandSnapshot && {brandSnapshot:remapEdition(file.project.brandSnapshot,assetIds,avatarIds)},
-      id: crypto.randomUUID(), scenes, music: file.project.music && { ...file.project.music, assetId: asset(file.project.music.assetId) }, updatedAt: Date.now() };
+      id, scenes, music: file.project.music && { ...file.project.music, assetId: asset(file.project.music.assetId) }, updatedAt: Date.now() };
     for (const a of people) await store.avatars.put(a);
     await store.projects.put(project);
     return { project, unconfirmed: [...people, ...blocked] };

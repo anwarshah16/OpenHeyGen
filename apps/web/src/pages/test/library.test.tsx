@@ -1,17 +1,17 @@
 // @vitest-environment jsdom
-/** The library pages with real storage. Only the browser gaps and the translation source are stand-ins. */
+/** The library pages with real storage. Only the browser gaps and the translation and voice sources are stand-ins. */
 import 'fake-indexeddb/auto';
 import type { ProviderAdapter } from '@openheygen/contracts';
 import { openStore, type StudioStore } from '@openheygen/studio-core';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { AppProvider } from '../../services.tsx';
 import { App } from '../../shell/app.tsx';
 import { setUpBrowser } from '../../test/browser.ts';
 import { draftProject } from '../common/projects.ts';
 
-const requests=vi.hoisted(()=>[] as string[]);
+const requests=vi.hoisted(()=>[] as string[]); const spoken = vi.hoisted(() => [] as string[]);
 vi.mock('@openheygen/providers', async (load) => {
   const real = await load<typeof import('@openheygen/providers')>();
   const cloud: ProviderAdapter = {
@@ -19,7 +19,15 @@ vi.mock('@openheygen/providers', async (load) => {
     check: async () => ({ ok: true, message: 'Works.' }),
     translate: { translate: async ({ texts, targetLanguage }) => { requests.push(targetLanguage); if (targetLanguage === 'Thai' && requests.filter(l=>l==='Thai').length===1) throw new Error('Thai is not possible.'); return { texts: texts.map((t) => `${targetLanguage}: ${t}`) }; } },
   };
-  const providers = [...real.providers, cloud]; return { ...real, providers, getProvider: (id: string) => providers.find((p) => p.manifest.id === id) };
+  const talk: ProviderAdapter = {
+    manifest: { ...cloud.manifest, id: 'talk', name: 'Talk', stages: ['voice'], dataSent: 'The sample text.' }, check: cloud.check,
+    voice: {
+      maxChars: 5000, estimate: () => ({ usd: 0.01, note: 'per sample' }),
+      listVoices: async () => [{ id: 'nova', name: 'Nova', previewUrl: 'https://example.test/nova.mp3' }, { id: 'sol', name: 'Sol' }],
+      speak: async ({ voiceId }) => { spoken.push(voiceId); return { audio: new Blob(['sec=1;']) }; },
+    },
+  };
+  const providers = [...real.providers, cloud, talk]; return { ...real, providers, getProvider: (id: string) => providers.find((p) => p.manifest.id === id) };
 });
 
 let store: StudioStore; let root: Root; let n = 0;
@@ -101,6 +109,31 @@ test('no window on the avatar page puts a form inside a form', async () => {
 test('batch mode names a script it cannot save, and saves nothing', async () => {
   await open('batch'); await press('Add a script'); await type(await until('the text', () => document.querySelector<HTMLTextAreaElement>('.bt-body textarea')), 'Hello.');
   await press('Save as projects'); await until('the reason', () => document.body.textContent!.includes('Script 2 has no avatar.')); expect(await store.projects.list()).toHaveLength(0);
+});
+
+/** Batch mode with a voice source and two avatars, each with a voice of its own. */
+async function openBatch(): Promise<void> {
+  spoken.length = 0; localStorage.setItem('ov.settings', JSON.stringify({ sources: { voice: 'talk' } })); sessionStorage.setItem('ov.keys.talk', '{"apiKey":"k"}');
+  for (const [id, name, voiceId] of [['a', 'Ada', 'nova'], ['b', 'Bea', 'sol']] as const)
+    await store.avatars.put({ id, name, photoAssetId: 'none', consent: { basis: 'self', attestedAt: 1 }, createdAt: id === 'a' ? 2 : 1, voice: { providerId: 'talk', voiceId, name: voiceId, speed: 1, volume: 1 } });
+  await open('batch');
+}
+
+test('batch mode saves every avatar with its own voice', async () => {
+  await openBatch(); await named('button', 'Play the voice of Bea'); await type(await until('the text', () => document.querySelector<HTMLTextAreaElement>('.bt-body textarea')), 'Hello.\n\nGoodbye.');
+  await press('Save as projects');
+  const saved = await until('two projects', async () => { const all = await store.projects.list(); return all.length === 2 && all; });
+  expect(Object.fromEntries(saved.map((p) => [p.title, p.scenes.map((s) => s.voice?.voiceId)]))).toEqual({ 'Batch: script 1, Ada': ['nova', 'nova'], 'Batch: script 1, Bea': ['sol', 'sol'] });
+});
+
+test('batch mode plays the free sample of a voice, and asks before it pays for one', async () => {
+  onTestFinished(() => { vi.restoreAllMocks(); });
+  const sources: string[] = []; vi.spyOn(HTMLMediaElement.prototype, 'src', 'set').mockImplementation((url) => { sources.push(url); });
+  const accept = vi.spyOn(window, 'confirm').mockReturnValue(false);
+  await openBatch(); await press('Play the voice of Ada'); await until('the sound', () => sources.length);
+  expect(sources).toEqual(['https://example.test/nova.mp3']); expect(accept).not.toHaveBeenCalled(); expect(spoken).toEqual([]);
+  await press('Play the voice of Bea'); await until('the question', () => accept.mock.calls.length);
+  expect(accept).toHaveBeenCalledWith(expect.stringContaining('Talk')); expect(spoken).toEqual([]);
 });
 
 test('a slider is called by its label and says its value the way it is shown', async () => {
@@ -208,4 +241,15 @@ test('saving checks the project revision even when another editor changed it wit
   await press('Create translated copy');
   await until('revision warning',()=>document.body.textContent?.includes('The original project changed'));
   expect(await store.projects.list()).toHaveLength(1);
+});
+test('undoing a folder delete keeps the folders made and renamed since', async () => {
+  localStorage.setItem('ov.folders', JSON.stringify([{ id: 'f', name: 'Spring', parentId: null, createdAt: 1 }, { id: 'in', name: 'Drafts', parentId: 'f', createdAt: 2 }]));
+  const a = await add('One', { folderId: 'f' });
+  const folders = () => (JSON.parse(localStorage.getItem('ov.folders')!) as Array<{ name: string; parentId: string | null }>).map((f) => [f.name, f.parentId]).sort();
+  await open('projects'); await click(await named('button', 'More for Spring')); await press('Delete folder'); await named('button', 'Undo');
+  await press('New folder'); await type(await until('the name', () => document.querySelector<HTMLInputElement>('.pr-folder input')), 'Summer'); await press('Save name');
+  await until('the new folder', () => folders().length === 2);
+  await press('Undo');
+  await until('the project back in its folder', async () => (await store.projects.get(a.id))!.folderId === 'f');
+  expect(folders()).toEqual([['Drafts', 'f'], ['Spring', null], ['Summer', null]]);
 });

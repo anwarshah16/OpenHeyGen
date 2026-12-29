@@ -47,3 +47,6 @@ export function removeFolder(folders: Folder[], id: string): { folders: Folder[]
   const parentId = folders.find((f) => f.id === id)?.parentId ?? null;
   return { parentId, folders: folders.filter((f) => f.id !== id).map((f) => (f.parentId === id ? { ...f, parentId } : f)) };
 }
+/** Puts a removed folder back, with the folders that were in it. Others made or renamed since stay as they are. */
+export const restoreFolder = (folders: Folder[], removed: Folder, childIds: string[]): Folder[] =>
+  [...folders.filter((f) => f.id !== removed.id).map((f) => (childIds.includes(f.id) ? { ...f, parentId: removed.id } : f)), removed];

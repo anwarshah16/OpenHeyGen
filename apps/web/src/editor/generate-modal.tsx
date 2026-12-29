@@ -1,6 +1,6 @@
 /** Shows what will be made, by whom and for how much, before anything is sent. */
 import { FRAME_SIZE, type ProviderManifest } from '@openheygen/contracts';
-import { canExport, EXPORT_TAB_HINT, exportFormats, isSilentScene, isTakeCurrent, type ExportFormat } from '@openheygen/studio-core';
+import { canExport, EXPORT_TAB_HINT, isSilentScene, isTakeCurrent, exportFormats, type ExportFormat } from '@openheygen/studio-core';
 import { Button, Chip, Modal, Notice, ProgressBar, Segmented } from '@openheygen/ui-theme';
 import { Check, Download, RotateCcw, TriangleAlert } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';

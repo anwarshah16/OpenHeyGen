@@ -357,7 +357,7 @@ export default function PodcastScreen() {
           <div className="md-box pod-text">
             <textarea id="pod-text" dir="auto" value={own ? script : topic}
               onChange={e => patch(own ? {script: e.target.value} : {topic: e.target.value})}
-              placeholder={own ? 'Start each turn on a new line with “Host:” or “Guest:”.'
+              placeholder={own ? 'Start each turn on a new line with “Host:” or “Guest:”, or with the names of your two speakers.'
                 : 'Describe your topic or attach notes for the conversation.'}/>
             <div>
               <button onClick={() => doc.current?.click()} className="md-btn md-round" aria-label="Attach a document"
@@ -377,6 +377,7 @@ export default function PodcastScreen() {
               : ' PDF, PowerPoint (.pptx) and Word (.docx) notes can be up to 50 MB. Use up to 80 pages or slides.'}</small>
           {review && <div className="pod-review">
             <p><strong>{plural(review.count, 'turn')}</strong> · About {clock(review.seconds)} of speech · Estimated Studio cost {review.cost}</p>
+            {review.names.some(Boolean) && <p>{review.names[0] || 'The host'} speaks as the host and {review.names[1] || 'the guest'} as the guest.</p>}
             {(!review.samples[0] || !review.samples[1]) && <p>Only the {review.samples[0] ? 'host' : 'guest'} speaks.
               {' '}Start a new line with “{review.samples[0] ? 'Guest' : 'Host'}:” to include the other speaker.</p>}
             <div className="pod-files">

@@ -26,10 +26,11 @@ export function translatedCopy(
           ? {
               ...(voice ?? s.voice!),
               volume: s.voice?.volume ?? voice!.volume,
-              speed: speed ?? (voice ?? s.voice!)!.speed,
+              speed: speed ?? s.voice?.speed ?? voice!.speed,
             }
           : null,
       audioAssetId: null,
+      captionTiming: null,
       take: null,
     })),
   };

@@ -4,7 +4,8 @@ const UNITS: Array<[Intl.RelativeTimeFormatUnit, number]> = [['year', 31_536_000
 export function relativeTime(timestamp: number, now = Date.now()): string {
   const seconds = Math.round((timestamp - now) / 1000);
   const format = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
-  for (const [unit, size] of UNITS) if (Math.abs(seconds) >= size) return format.format(Math.round(seconds / size), unit);
+  // Whole units that have passed, so that 59 minutes and 40 seconds is not "60 minutes ago".
+  for (const [unit, size] of UNITS) if (Math.abs(seconds) >= size) return format.format(Math.trunc(seconds / size), unit);
   return 'just now';
 }
 export function clock(seconds: number): string {
@@ -19,7 +20,10 @@ export function money({ usd, note }: Estimate): string {
 }
 export function plural(count: number, one: string, many = `${one}s`): string { return `${count} ${count === 1 ? one : many}`; }
 export function fileName(title: string, extension: string): string {
-  const safe = title.replace(/[^\p{L}\p{N} _-]+/gu, '').trim().replace(/\s+/g, '-').slice(0, 80);
+  // Marks carry the vowels of Hindi, Bengali or Thai, and the two joiners shape Persian and Sinhala words.
+  const kept = title.replace(/[^\p{L}\p{M}\p{N}\u200c\u200d _-]+/gu, '').trim().replace(/\s+/g, '-');
+  // By code point, so a rare character at the limit is not cut in half.
+  const safe = Array.from(kept).slice(0, 80).join('');
   return `${safe || 'video'}.${extension}`;
 }
 export function download(blob: Blob, name: string): void {

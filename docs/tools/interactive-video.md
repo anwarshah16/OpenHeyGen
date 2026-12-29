@@ -9,4 +9,4 @@ Give viewers a choice while they watch an existing video. For quizzes or branche
 3. Label one button “Replay demo”. Choose **Next part** and enter the second where the demo starts. Set a second button to **End of the video** and label it “Finish”.
 4. Choose **Create Interactive Video**. Try both paths in **Last created player**, then **Download standalone HTML**.
 
-You can add up to four buttons. **Another video** embeds a library clip and **A web page** opens an HTTPS link. Keep the combined video size within 100 MB. Share the HTML file so the viewer gets the buttons as well as the video.
+You can add up to four buttons. **Another video** embeds a library clip and **A web page** opens an HTTPS link. Under **When a branch video ends** you can add buttons that lead on to more videos. Viewers can always watch that video again or start over. Keep the combined video size within 100 MB. Share the HTML file so the viewer gets the buttons as well as the video.

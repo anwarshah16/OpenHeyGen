@@ -24,14 +24,14 @@ export function StageCard({ id, icon: Icon, title, about, status, slim, children
     <div className="pg-stack">{children}</div></section>;
 }
 export function StageSection({ stage, keysShownIn }: { stage: Stage; keysShownIn: Stage }) {
-  const { providers, settings, updateSettings, isReady, setPortraitReady, setLocalVoiceReady, device } = useApp();
+  const { providers, settings, updateSettings, isReady, setPortraitReady, setLocalVoiceReady, device, credentialsFor } = useApp();
   const options = providers.filter((p) => p.manifest.stages.includes(stage));
   const chosen = options.find((p) => p.manifest.id === settings.sources[stage]);
   const choose = (id: string | undefined) => updateSettings({ sources: { ...settings.sources, [stage]: id } });
   const groups: Array<[string, ProviderAdapter[]]> = [['On this computer', options.filter((p) => p.manifest.location !== 'remote')], ['Your own API key', options.filter((p) => p.manifest.location === 'remote')]];
   const details = chosen ? <div className="pg-option-more">
     {!chosen.manifest.worksInBrowser && chosen.manifest.id !== localVoiceId ? <Notice tone="warn">{chosen.manifest.name} does not accept requests from web pages, so this page cannot use it directly. Run the app with the local runner on your own computer to use it.</Notice> : null}
-    <dl className="pg-facts"><dt>What is sent</dt><dd>{chosen.manifest.dataSent}</dd><dt>Estimated cost</dt><dd>{costNote(chosen, stage, settings.resolution)}</dd></dl>
+    <dl className="pg-facts"><dt>What is sent</dt><dd>{chosen.manifest.dataSent}</dd><dt>Estimated cost</dt><dd>{costNote(chosen, stage, settings.resolution, credentialsFor(chosen.manifest.id))}</dd></dl>
     {chosen.manifest.id === portraitId ? <ModuleSetup key={device ? 'paired' : 'unpaired'} id={portraitId} onReady={setPortraitReady} />
       : chosen.manifest.id === localVoiceId ? <>
         <ModuleSetup key={device ? 'paired' : 'unpaired'} id={localVoiceId} onReady={setLocalVoiceReady} />

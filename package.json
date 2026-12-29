@@ -26,7 +26,8 @@
     "notices": "node scripts/notices.mjs",
     "stubs": "node scripts/stubs.mjs",
     "check": "npm run typecheck && npm run check:boundaries && npm run check:licenses && npm run notices -- --check && npm run stubs -- --check && npm run test && npm run test:runner && npm run build",
-    "local": "npm run build && npm start -w @openheygen/runner"
+    "local": "npm run build && npm start -w @openheygen/runner",
+    "voices": "node apps/runner/plugins/kokoro/setup.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",

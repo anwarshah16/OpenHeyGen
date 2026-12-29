@@ -46,7 +46,8 @@ function inspect(file, source) {
       if (props.has('onClick') && empty(props.get('onClick'))) report(node, 'empty action');
       if (!['button', 'Button'].includes(tag) && attr('role') !== 'button') return;
       const submit = forms && (!props.has('type') || ['submit', 'reset'].includes(attr('type')));
-      const actions = ['onClick', 'onPointerDown', 'onMouseDown', 'onKeyDown', 'popoverTarget', 'form', 'formAction', 'commandFor', 'href'];
+      const actions = ['onClick', 'onPointerDown', 'onMouseDown', 'onKeyDown', 'popoverTarget', 'form', 'formAction', 'commandFor', 'href',
+        'data-restart' /* bound in interactive/control.js, as in stubs.mjs */];
       if (!spread && !submit && !actions.some(key => props.has(key))) report(node, 'button without action');
     },
     CallExpression(node) {

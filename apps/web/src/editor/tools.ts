@@ -1,5 +1,5 @@
 /** Tool registry. Adding a tool = one file in panels/ and one line here. */
-import { CircleUserRound, ClosedCaption, Image, Layers, MousePointerClick, Music, Sparkles, SwatchBook, Video, type LucideIcon } from 'lucide-react';
+import { CircleUserRound, ClosedCaption, Image, Layers, MousePointerClick, Music, Replace, Sparkles, SwatchBook, Video, type LucideIcon } from 'lucide-react';
 import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
 import { Layout, Parts } from '../shell/icons.tsx';
 
@@ -14,6 +14,7 @@ export const tools = [
   { id: 'captions', label: 'Captions', icon: ClosedCaption, Panel: lazy(() => import('./panels/captions.tsx')) },
   { id: 'recorder', label: 'Screen Recorder', icon: Video, Panel: lazy(() => import('./panels/recorder.tsx')) },
   { id: 'templates', label: 'Templates', icon: Layout, Panel: lazy(() => import('./panels/templates.tsx')) },
+  { id: 'find', label: 'Find and replace', icon: Replace, Panel: lazy(() => import('./panels/find-replace.tsx')) },
   { id: 'layers', label: 'Layers', icon: Layers, Panel: lazy(() => import('./panels/layers.tsx')) },
   { id: 'interactivity', label: 'Interactivity', icon: MousePointerClick, pinned: true, Panel: lazy(() => import('./panels/interactivity.tsx')) },
 ] as const satisfies Tool[];

@@ -31,16 +31,21 @@ export function padAudio(audio: DecodedAudio, minSeconds: number): DecodedAudio 
   return fromSamples(samples, audio.sampleRate);
 }
 
-/** Cuts long audio at the quietest moment near each limit, leaving a last part of at least minSeconds when possible. */
+/** Cuts long audio into the fewest provider clips, choosing quiet points within their duration limits. */
 export function splitAudio(audio: DecodedAudio, maxSeconds: number, minSeconds = 0): DecodedAudio[] {
   const { samples, sampleRate } = audio;
   const max = Math.max(1, Math.floor(maxSeconds * sampleRate));
-  const min = Math.min(Math.ceil(minSeconds * sampleRate), Math.floor(max / 2));
+  const min = Math.min(max, Math.max(0, Math.ceil(minSeconds * sampleRate)));
   const parts: DecodedAudio[] = [];
   let start = 0;
   while (samples.length - start > max) {
-    const latest = Math.max(1, Math.min(max, samples.length - start - min));
-    const earliest = Math.max(min, Math.floor(latest * 0.6));
+    const remaining = samples.length - start;
+    const count = Math.ceil(remaining / max);
+    // Reserve enough duration for the remaining clips without creating an extra provider request.
+    // If the minimum cannot be met, balance the clips so no unnecessary silence is added.
+    const feasibleMin = Math.min(min, Math.floor(remaining / count));
+    const latest = Math.min(max, remaining - (count - 1) * feasibleMin, remaining < count * min ? min : max);
+    const earliest = Math.max(1, feasibleMin, remaining - (count - 1) * max, Math.floor(latest * 0.6));
     const cut = quietest(samples, start + earliest, start + latest, Math.max(1, Math.round(sampleRate * 0.06)));
     parts.push(fromSamples(samples.slice(start, cut), sampleRate));
     start = cut;

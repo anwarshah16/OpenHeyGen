@@ -42,7 +42,7 @@ export async function addWebmDuration(blob: Blob, seconds: number, replaceIndexe
     if (e.id !== DURATION) kept.push(b.slice(at, end));
     at = end;
   }
-  if (!scale || !Number.isFinite(seconds) || seconds<=0) return blob;
+  if (!Number.isFinite(scale) || scale <= 0 || !Number.isFinite(seconds) || seconds<=0) return blob;
   if (replaceIndexed) {
     // The muxer records the start of the last packet. Include its actual duration without shifting seek offsets.
     if (existing?.size !== 8) return blob;

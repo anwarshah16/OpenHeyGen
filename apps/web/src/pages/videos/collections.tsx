@@ -3,6 +3,9 @@ import type { ExportedVideo } from '@openheygen/contracts';
 import { useRef, useState } from 'react';
 import { useApp, useAssetState, useCollection } from '../../services.tsx';
 import { items, line, key, localValue } from '../common/local.ts';
+import { download, fileName } from '../common/format.ts';
+import { useTask } from '../common/use-task.ts';
+import { collectionPage } from './gallery.ts';
 import { useSavedTrack } from './track.ts';
 import { go } from '../../router.ts';
 import './sharing.css';
@@ -38,7 +41,8 @@ export function Collect({ projects = [], videos = [], close }: { projects?: stri
 }
 
 export function CollectionPlayer({ id }: { id: string }) {
-  const { toast } = useApp();
+  const { store, toast } = useApp();
+  const task = useTask();
   const player = useRef<HTMLVideoElement>(null);
   const groups = collections.use();
   const group = groups.find(g => g.id === id);
@@ -63,10 +67,19 @@ export function CollectionPlayer({ id }: { id: string }) {
       if (reason?.name !== 'AbortError') toast('Playback failed. Open Review and download the video.');
     });
   };
+  const save = () => task.run(async ({ signal }) => {
+    const page = await collectionPage(store, group.title, list ?? [], signal);
+    signal.throwIfAborted();
+    download(page, fileName(group.title, 'html'));
+  });
   return <section className="ov-stack">
     <div className="pg-row"><a href="#/videos">All videos</a><h2>{group.title}</h2>
+      <Button disabled={!list?.length || task.busy} onClick={() => void save()}>Download web page</Button>
       <Button onClick={() => { if (confirm('Delete this collection? Videos and projects will stay.')) edit(); }}>Delete collection</Button>
     </div>
+    {task.busy && <div className="pg-row"><span role="status">Preparing the page…</span><Button onClick={task.cancel}>Cancel</Button></div>}
+    {task.error && <Notice tone="danger">{task.error}</Notice>}
+    {!!list?.length && <p className="small muted">The web page is one HTML file with these videos inside. Nothing is uploaded. Anyone you send it to can keep a copy.</p>}
     {error && <Notice tone="danger">{error === 'missing' ? 'This video file is missing. Choose another video or export the project again.' : 'Could not read this video. Reload and try again.'}</Notice>}
     {current && url && <video key={current.id} ref={player} style={{ width: '100%', maxHeight: '55vh', background: 'black' }} aria-label={current.title} src={url} controls playsInline onError={()=>toast('Could not play this file. Open Review and download the video.')} onEnded={() => {
       const next = list?.[list.indexOf(current) + 1]; if (next) pick(next.id);

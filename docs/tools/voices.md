@@ -9,6 +9,8 @@
 3. Select **Use** to start a new video. For an existing scene, open **Avatar → Voice** inside [AI Studio](ai-studio.md). A scene with a recording uses that audio until you remove it.
 4. Try a short line containing the names or technical words in your script. Adjust pronunciation in the [Brand Glossary](brand-glossary.md) before rendering a longer take.
 
+To sort the list for a presenter, describe the sound you want under **Avatar Voices → Voice preferences**, such as “warm English”. Then choose the presenter in **Library → Match an avatar**. Each voice shows the words that match. The comparison runs in the browser and never reads the photo.
+
 ## Create or convert a voice
 
 These actions require a source with the corresponding capability and account permissions. Check the upload and cost information before continuing.

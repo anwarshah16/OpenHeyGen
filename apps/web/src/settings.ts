@@ -25,14 +25,15 @@ export function loadSettings(): Settings {
   } catch { return defaults; }
 }
 /** Loading turns an unmarked 'system' into light, so one that gets here was chosen. */
-export function saveSettings(s: Settings): void { localStorage.setItem(SETTINGS, JSON.stringify(s.theme === 'system' ? { ...s, ownTheme: true } : s)); }
+export function saveSettings(s: Settings): void { try { localStorage.setItem(SETTINGS, JSON.stringify(s.theme === 'system' ? { ...s, ownTheme: true } : s)); } catch { /* Storage is full or turned off. */ } }
 
 /** Keys last until the tab closes unless the user asks to keep them on this device. */
 export function loadCredentials(providerId: string): Record<string, string> {
   try { return JSON.parse(sessionStorage.getItem(KEYS + providerId) ?? localStorage.getItem(KEYS + providerId) ?? '{}') as Record<string, string>; } catch { return {}; }
 }
 export function saveCredentials(providerId: string, values: Record<string, string>, remember: boolean): void {
-  sessionStorage.removeItem(KEYS + providerId); localStorage.removeItem(KEYS + providerId);
-  if (Object.values(values).some(Boolean)) (remember ? localStorage : sessionStorage).setItem(KEYS + providerId, JSON.stringify(values));
+  try { sessionStorage.removeItem(KEYS + providerId); } catch { /* Storage is turned off. */ }
+  try { localStorage.removeItem(KEYS + providerId); } catch { /* Storage is turned off. */ }
+  if (Object.values(values).some(Boolean)) try { (remember ? localStorage : sessionStorage).setItem(KEYS + providerId, JSON.stringify(values)); } catch { /* Storage is full or turned off. */ }
 }
-export function isRemembered(providerId: string): boolean { return localStorage.getItem(KEYS + providerId) !== null; }
+export function isRemembered(providerId: string): boolean { try { return localStorage.getItem(KEYS + providerId) !== null; } catch { return false; } }

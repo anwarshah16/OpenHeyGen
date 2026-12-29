@@ -9,6 +9,7 @@ import { PHONE, useMedia } from '../shell/use-media.ts';
 import { Glow } from '../shell/glow.tsx';
 import { fromBrief, openBoard, placePictures, sceneLengths, sceneSeconds, type Row, type Storyboard } from './agent/board.ts';
 import { LENGTHS, lengthName, planScenes } from './agent/brief.ts';
+import { chatReply, chatRequest, clarifyingQuestions, formatQuestionsReply, REFINE_PROMPTS } from './agent/chat.ts';
 import { useBoardDraft } from './agent/draft.ts';
 import { BoardHistory } from './agent/history.tsx';
 import { Look } from './agent/look.tsx';
@@ -118,9 +119,10 @@ export default function VideoAgent() {
     let request = brief;
     let subject = brief;
     if (chat) {
-      if (!messages.length && !rows.length) {
+      const questions = messages.length || rows.length ? [] : clarifyingQuestions(brief);
+      if (questions.length) {
         next.current = 'ag-brief';
-        set({ text: '', messages: [input, 'Who will watch this, and what should they do next? Reply with any details or say “go ahead”.'] });
+        set({ text: '', messages: [input, formatQuestionsReply(questions)] });
         return;
       }
       const local = /^scene (\d+)\s*:\s*(.+)$/is.exec(input);
@@ -136,11 +138,7 @@ export default function VideoAgent() {
       }
       if (!writes && rows.length) throw Error('Use “Scene 1: new words” for a local edit or choose a script writer.');
       subject = [messages[0] ?? input, documents].join('\n\n').trim();
-      request = writes ? [
-        'Return the full revised narration, one scene per paragraph. Use these planning messages:',
-        ...messages, documents, rows.length ? 'Current storyboard: ' + rows.map((r, i) => (i + 1) + '. ' + r.text).join('\n') : '',
-        'Request: ' + input,
-      ].join('\n') : subject;
+      request = writes ? chatRequest({ messages, documents, scenes: rows.map(r => r.text), message: input }) : subject;
     }
     if (!request) throw Error('Enter a script or attach a document first.');
     const example = !writes && !files.attached && request === sample?.prompt ? sample : undefined;
@@ -157,7 +155,7 @@ export default function VideoAgent() {
       rows: result,
       title: example?.label ?? (chat && rows.length ? title : titleFrom(subject)),
       ...(chat ? { text: '', messages: [...messages, input, writes
-        ? 'Updated the storyboard below.'
+        ? chatReply(rows.map(r => r.text), result.map(r => r.text))
         : 'Your original words are now scenes. Use “Scene 1: new words” to edit locally. A writer can adapt the script for your audience.'] } : {}),
     });
   });
@@ -300,7 +298,10 @@ export default function VideoAgent() {
       <BoardHistory board={board} restore={restore} disabled={busy} />
       {chat && <section className="ag-chat" aria-label="Conversation">
         {messages.map((message, i) => <p key={i}><b>{i % 2 ? 'Agent' : 'You'}</b> {message || 'Use the attached document.'}</p>)}
-        {!messages.length && <p>Describe your video. I’ll ask about your audience before writing.</p>}
+        {!messages.length && <p>Describe your video. I’ll ask about anything that is missing before writing.</p>}
+        {writes && !!rows.length && !text && <div className="ag-prompts" role="group" aria-label="Suggested changes">
+          {REFINE_PROMPTS.map(prompt => <Button key={prompt} disabled={busy} onClick={() => { set({ text: prompt }); field.current?.focus(); }}>{prompt}</Button>)}
+        </div>}
         <Button disabled={busy} onClick={startOver}>New chat</Button>
       </section>}
       {(look.clip || look.intro || look.captions) && <p>

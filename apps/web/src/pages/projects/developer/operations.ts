@@ -49,9 +49,9 @@ export function describe(app:AppServices, op:Operation) {
     return {note:'This source ignores motion directions. Remove them from the request or select another animation model.',ready:false,stage};
   const estimates=[];
   if (op.kind==='image' && adapter.image) estimates.push(adapter.image.estimate());
-  if (op.kind==='speech' && adapter.voice) estimates.push(adapter.voice.estimate(op));
+  if (op.kind==='speech' && adapter.voice) estimates.push(adapter.voice.estimate(op,source.credentials));
   if (op.kind==='dub' && adapter.voice) for (const cue of op.cues)
-    estimates.push(adapter.voice.estimate({text:cue.text,voiceId:op.voiceId,speed:op.speed}));
+    estimates.push(adapter.voice.estimate({text:cue.text,voiceId:op.voiceId,speed:op.speed},source.credentials));
   const cost=estimates.length && estimates.every(e=>e.usd!==null)
     ? 'Estimated charge $'+estimates.reduce((n,e)=>n+(e.usd??0),0).toFixed(4)+'.'
     : location==='remote'?'This may charge your account. The price is unknown.':'';

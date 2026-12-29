@@ -73,7 +73,7 @@ export function estimateScene(scene: Scene, voice: BoundProvider | null, talking
   const language = voiceLocale(scene.language);
   if (!parts.length) return { usd: null, note: 'Write a script to see the cost.' };
   const costs = parts.flatMap(({text, after}) => [
-    voiceStage.estimate({ ...voiceRequest(choice, text), ...(language && { language }) }),
+    voiceStage.estimate({ ...voiceRequest(choice, text), ...(language && { language }) }, voice.credentials),
     ...(stage ? [stage.estimate({ durationSec: Math.max(stage.minSeconds, estimateSpeechSeconds(text, choice.speed) + after), resolution })] : []),
   ]);
   return {

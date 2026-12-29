@@ -102,7 +102,7 @@ export function Proofread({ rows, media, language, edit, disabled, seek, onBusy,
     if (requests.length) {
       if (!stage || !source) throw Error('Select a voice source or attach local recordings.');
       if (requests.some(r => r.text.length > stage.maxChars)) throw Error('A subtitle is too long for this voice. Shorten the cue.');
-      const costs = requests.map(r => stage.estimate(r).usd);
+      const costs = requests.map(r => stage.estimate(r, source.credentials).usd);
       const cost = costs.includes(null) ? 'unknown' : '$' + costs.reduce<number>((n, v) => n + (v ?? 0), 0).toFixed(4);
       if ((source.adapter.manifest.location !== 'browser' || costs.some(c => c !== 0)) &&
         !confirm('Send ' + requests.length + ' subtitle texts to ' + source.adapter.manifest.name +

@@ -22,6 +22,7 @@ Check the licence for each part of a workflow, including the code, model weights
 | Component | Where to check |
 | --- | --- |
 | English speech | [Kokoro notice](../../scripts/licenses/kokoro.txt) and [pronunciation dictionary](../../scripts/licenses/cmudict.txt) |
+| English speech in the avatar runner | [Offline voices](../../apps/runner/README.md#offline-english-voices), downloaded only by `npm run voices` |
 | Pixel art | [Mini Pixel Art notice](../../scripts/licenses/mini-pixel-art.txt) |
 | Background removal | [U²-Net](../../scripts/licenses/u2net.txt) and [rembg](../../scripts/licenses/rembg.txt) |
 | Local script drafts | [SmolLM2 notice](../../scripts/licenses/smollm2.txt) and [the pinned model](../local-writer.md#model-and-limits) |

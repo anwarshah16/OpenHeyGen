@@ -12,6 +12,20 @@ export interface Choice {
   time?: number;
 }
 
+/** A button shown when a branch video ends. It leads to another video. */
+export interface Next { id: number; text: string; assetId?: string }
+/** The buttons of each branch video, by its library ID. */
+export type NextSteps<T extends Next = Next> = Record<string, T[]>;
+
+/** Every branch video a viewer can get to, in the order the buttons name them. Loops are fine. */
+export function reached(list: Choice[], next: NextSteps): string[] {
+  const ids = new Set<string>();
+  for (const {goal, assetId} of list) if (goal === 'Another video' && assetId) ids.add(assetId);
+  // A set also visits what is added while it is read.
+  for (const id of ids) for (const {assetId} of next[id] ?? []) if (assetId) ids.add(assetId);
+  return [...ids];
+}
+
 function link(raw = '') {
   try {
     const url = new URL(raw.trim());
@@ -31,7 +45,7 @@ export function questionTime(duration: number, when: number, second = 0) {
 }
 
 interface Destination { text: string; time?: number; address?: string; end?: boolean; clip?: number }
-export interface PlayerData { url: string; choices: Destination[]; clips: string[]; ask: string; side: string; at: number; duration: number }
+export interface PlayerData { url: string; choices: Destination[]; clips: string[]; next: { text: string; clip: number }[][]; ask: string; side: string; at: number; duration: number }
 
 export async function preparePlayer(
   blob: Blob,
@@ -43,11 +57,16 @@ export async function preparePlayer(
   get: (id: string) => Promise<Blob | undefined>,
   second = 0,
   signal?: AbortSignal,
+  next: NextSteps = {},
 ) {
   signal?.throwIfAborted();
   const at = questionTime(duration, when, second);
   if (!ask.trim() || !list.length || list.some(c => !c.text.trim() || !goals.includes(c.goal)))
     throw Error('Write a question and a label for each choice.');
+  const branches = reached(list, next);
+  const steps = branches.map(id => next[id] ?? []);
+  if (steps.flat().some(step => !step.text.trim())) throw Error('Write a label for each button after a branch video.');
+  if (steps.flat().some(step => !step.assetId)) throw Error('Choose the next video from the library.');
   const check = (source: Blob) => {
     size += source.size;
     if (!source.size || !source.type.startsWith('video/')) throw Error('Choose a playable video.');
@@ -57,7 +76,6 @@ export async function preparePlayer(
   check(blob);
   const choices: Destination[] = [];
   const clips: string[] = [];
-  const indices = new Map<string, number>();
   for (const {goal, text, address, time = 0, assetId} of list) {
     // Only include the active destination. Never publish abandoned links or library identifiers.
     if (goal === 'A web page') choices.push({text, address: link(address)});
@@ -69,17 +87,19 @@ export async function preparePlayer(
     }
     if (goal === 'Another video') {
       if (!assetId) throw Error('Choose the next video from the library.');
-      if (!indices.has(assetId)) {
-        const file = await get(assetId);
-        if (!file) throw Error('This video is missing. Choose another library video.');
-        check(file);
-        indices.set(assetId, clips.length);
-        clips.push(await dataUrl(file, signal));
-      }
-      choices.push({text, clip: indices.get(assetId)});
+      choices.push({text, clip: branches.indexOf(assetId)});
     }
   }
-  return { url: await dataUrl(blob, signal), choices, clips, ask, side, at, duration };
+  for (const id of branches) {
+    const file = await get(id);
+    if (!file) throw Error('This video is missing. Choose another library video.');
+    check(file);
+    clips.push(await dataUrl(file, signal));
+  }
+  return {
+    url: await dataUrl(blob, signal), choices, clips, ask, side, at, duration,
+    next: steps.map(buttons => buttons.map(({text, assetId}) => ({text, clip: branches.indexOf(assetId!)}))),
+  };
 }
 
 export type Player = PlayerData;

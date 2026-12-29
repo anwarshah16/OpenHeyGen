@@ -7,7 +7,7 @@ Choose a provider for each task in **AI Sources**. For example, you can use your
 | Image creation | ImagineArt | fal, Replicate, ImagineArt |
 | Creative Studio paid video | — | fal |
 | Animation of a photo | ImagineArt, fal | — |
-| Voice | ElevenLabs, fal, OpenAI or compatible | — |
+| Voice | ElevenLabs, fal, compatible servers (not OpenAI itself) | — |
 | Script writing and translation | OpenAI or compatible | — |
 
 For images, **ImagineArt** and **ImagineArt via image runner** are separate choices. Likewise, a fal key entered under **Voice** only configures the direct connection. Paid video uses the key in the image runner.
@@ -47,7 +47,7 @@ Follow [manual pairing](local-models.md#pair-the-web-studio-manually). Enter the
 - **ElevenLabs** needs access to read voices and generate speech. Enable creation or conversion only for the tools you use. Speech sends the script and selected voice. Voice tools may also send a recording or description.
 - **fal** receives the script for speech. Animation uploads the photo and audio for the model provider. Anyone with the uploaded file links can open them. The app requests a one-day expiry.
 - **ImagineArt** receives a description for an image, or the portrait, narration and motion instructions for animation. Review uploaded files in your provider account and remove them there when finished.
-- **OpenAI or compatible** sends text and the configured key to the **Server address**. Check that address before entering a key. For a compatible server, use its API base address and model names. Writing and translation require structured JSON output from `/chat/completions`. Speech needs `/audio/speech` and a comma-separated list of supported **Voice names**. A local server may accept requests without a key. It must allow requests from the studio's site.
+- **OpenAI or compatible** sends text and the configured key to the **Server address**. Check that address before entering a key. For a compatible server, use its API base address and model names. Writing and translation require structured JSON output from `/chat/completions`. Speech needs `/audio/speech` and a comma-separated list of supported **Voice names**, on a server other than OpenAI. A local server may accept requests without a key. It must allow requests from the studio's site.
 
 ### Remove a saved key
 

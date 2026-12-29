@@ -5,37 +5,49 @@ import { at, baseUrl, checked, createClient, isGone, mimeOf, poll, secretFrom, s
 const ID = 'local-runner'; const NAME = 'The local runner';
 const URL_DEFAULT = 'http://127.0.0.1:7717';
 
-function connect(ctx: RunContext): Client {
+function connect(ctx: RunContext): { client: Client; base: string } {
   const token = secretFrom(ctx, 'token', ID, 'local runner', 'token');
-  return createClient({
-    id: ID, name: NAME, ctx, base: baseUrl(ID, setting(ctx, 'url', URL_DEFAULT)), headers: { Authorization: `Bearer ${token}` }, secret: token,
-    timeoutMs: 600_000,
-    unreachable: 'Could not reach the local runner. Start it on this computer, allow this page with --allow-origin, and say yes if your browser asks to use the local network.',
-    detail: (b) => textAt(b, 'error.message'),
-    explain: (status) => status === 401 ? { code: 'auth', message: 'The local runner did not accept your token. Copy the one it shows when it starts.' } : undefined,
-  });
+  const base = baseUrl(ID, setting(ctx, 'url', URL_DEFAULT));
+  return {
+    base,
+    client: createClient({
+      id: ID, name: NAME, ctx, base, headers: { Authorization: `Bearer ${token}` }, secret: token,
+      timeoutMs: 600_000,
+      unreachable: 'Could not reach the local runner. Start it on this computer, allow this page with --allow-origin, and say yes if your browser asks to use the local network.',
+      detail: (b) => textAt(b, 'error.message'),
+      explain: (status) => status === 401 ? { code: 'auth', message: 'The local runner did not accept your token. Copy the one it shows when it starts.' } : undefined,
+    }),
+  };
 }
 
+interface Limits { maxChars: number; minSeconds: number; maxSeconds: number; notices: string[] }
+const DEFAULT_LIMITS: Limits = { maxChars: 1000, minSeconds: 1, maxSeconds: 30, notices: [] };
 interface Capabilities { voice: boolean; talkingPhoto: boolean; requiresPermission: boolean; /** Licence limits of the installed models. */ notices: string[] }
-/** Until the runner says otherwise. Its models decide the real limits, so prepare() and each call to it refresh these. */
-const limits = { maxChars: 1000, minSeconds: 1, maxSeconds: 30 };
-let licences: string[] = [];
-async function capabilities(c: Client): Promise<Capabilities> {
+/** Cached per runner URL so talking to two runners does not overwrite the other's limits or licence notices. */
+const limitsByBase = new Map<string, Limits>();
+let activeBase = URL_DEFAULT;
+const currentLimits = (): Limits => limitsByBase.get(activeBase) ?? DEFAULT_LIMITS;
+async function capabilities(c: Client, base: string): Promise<Capabilities> {
   const reply = await c.get('/v1/capabilities');
+  const prev = limitsByBase.get(base) ?? DEFAULT_LIMITS;
   const num = (path: string, old: number) => { const n = at(reply, path); return typeof n === 'number' && n >= 0 ? n : old; };
-  limits.maxChars = num('voice.maxChars', limits.maxChars) || limits.maxChars;
-  limits.minSeconds = num('talkingPhoto.minSeconds', limits.minSeconds);
-  limits.maxSeconds = num('talkingPhoto.maxSeconds', limits.maxSeconds) || limits.maxSeconds;
+  const notices = ['voice.notice', 'talkingPhoto.notice'].flatMap((p) => textAt(reply, p) ?? []).map(c.clean);
+  limitsByBase.set(base, {
+    maxChars: num('voice.maxChars', prev.maxChars) || prev.maxChars,
+    minSeconds: num('talkingPhoto.minSeconds', prev.minSeconds),
+    maxSeconds: num('talkingPhoto.maxSeconds', prev.maxSeconds) || prev.maxSeconds,
+    notices,
+  });
+  activeBase = base;
   return { voice: at(reply, 'voice.available') === true, talkingPhoto: at(reply, 'talkingPhoto.available') === true,
-    requiresPermission: at(reply, 'talkingPhoto.requiresPermission') === true,
-    notices: licences = ['voice.notice', 'talkingPhoto.notice'].flatMap((p) => textAt(reply, p) ?? []).map(c.clean) };
+    requiresPermission: at(reply, 'talkingPhoto.requiresPermission') === true, notices };
 }
 
 const voice: VoiceStage = {
-  get maxChars() { return limits.maxChars; },
+  get maxChars() { return currentLimits().maxChars; },
   async listVoices(ctx) {
-    const c = connect(ctx);
-    if (!(await capabilities(c)).voice) throw c.fail('unsupported', 'Your local runner has no voices yet. Follow its setup guide to add one.');
+    const { client: c, base } = connect(ctx);
+    if (!(await capabilities(c, base)).voice) throw c.fail('unsupported', 'Your local runner has no voices yet. Follow its setup guide to add one.');
     const list = at(await c.get('/v1/voices'), 'voices');
     if (!Array.isArray(list)) throw c.fail('unknown', 'The local runner sent a voice list this app could not read. Update the runner.');
     return (list as unknown[]).flatMap((v): Voice[] => {
@@ -44,10 +56,11 @@ const voice: VoiceStage = {
     });
   },
   async speak({ text, voiceId, speed }, ctx) {
-    const c = connect(ctx);
+    const { client: c, base } = connect(ctx);
     if (!text.trim()) throw c.fail('invalid-input', 'Write a script first.');
-    if (!(await capabilities(c)).voice) throw c.fail('unsupported', 'Your local runner cannot make voices yet. Follow its setup guide to add this.');
-    if (text.length > limits.maxChars) throw c.fail('invalid-input', `Your local runner takes up to ${limits.maxChars} characters at a time. Try again: the script will be split to fit.`);
+    if (!(await capabilities(c, base)).voice) throw c.fail('unsupported', 'Your local runner cannot make voices yet. Follow its setup guide to add this.');
+    const { maxChars } = limitsByBase.get(base) ?? DEFAULT_LIMITS;
+    if (text.length > maxChars) throw c.fail('invalid-input', `Your local runner takes up to ${maxChars} characters at a time. Try again: the script will be split to fit.`);
     ctx.onProgress?.({ phase: 'running' });
     return { audio: await c.postForBlob('/v1/voice', { text, voiceId, speed }, 'audio/wav') };
   },
@@ -55,17 +68,18 @@ const voice: VoiceStage = {
 };
 
 const talkingPhoto: TalkingPhotoStage = {
-  get minSeconds() { return limits.minSeconds; },
-  get maxSeconds() { return limits.maxSeconds; },
+  get minSeconds() { return currentLimits().minSeconds; },
+  get maxSeconds() { return currentLimits().maxSeconds; },
   resolutions: ['480p', '720p'],
   async animate(req, ctx) {
-    const c = connect(ctx);
-    const caps = await capabilities(c);
+    const { client: c, base } = connect(ctx);
+    const caps = await capabilities(c, base);
     if (!caps.talkingPhoto) throw c.fail('unsupported', 'Your local runner has no talking photo model yet. Follow its setup guide to add one.');
     if (caps.requiresPermission && req.permitted !== true)
       throw c.fail('invalid-input', 'Confirm permission for the portrait and recording before animating this scene.');
-    if (req.durationSec < limits.minSeconds || req.durationSec > limits.maxSeconds)
-      throw c.fail('invalid-input', `Your local runner makes ${limits.minSeconds} to ${limits.maxSeconds} seconds at a time, and this part is ${req.durationSec.toFixed(1)}. Try again: longer scenes will be split to fit.`);
+    const { minSeconds, maxSeconds } = limitsByBase.get(base) ?? DEFAULT_LIMITS;
+    if (req.durationSec < minSeconds || req.durationSec > maxSeconds)
+      throw c.fail('invalid-input', `Your local runner makes ${minSeconds} to ${maxSeconds} seconds at a time, and this part is ${req.durationSec.toFixed(1)}. Try again: longer scenes will be split to fit.`);
     const form = new FormData();
     const add = (field: string, file: Blob, type: string) => form.append(field, file, `${field}.${mimeOf(file, type).split('/')[1]?.replace(/\W.*/, '') || 'bin'}`);
     add('photo', req.photo, 'image/jpeg'); add('audio', req.audio, 'audio/wav');
@@ -104,7 +118,8 @@ const talkingPhoto: TalkingPhotoStage = {
       ctx.onProgress?.({ phase: 'downloading' });
       return { video: await c.getBlob(`${job}/result`, 'video/mp4') };
     } catch (e) {
-      if (e instanceof ProviderError && (e.code === 'cancelled' || e.code === 'timeout')) { c.tellToStop(job, 'DELETE'); await ctx.job?.over(); }
+      if (isGone(e)) await ctx.job?.over();
+      else if (e instanceof ProviderError && (e.code === 'cancelled' || e.code === 'timeout')) { c.tellToStop(job, 'DELETE'); await ctx.job?.over(); }
       throw e;
     }
   },
@@ -122,17 +137,17 @@ export const localRunner: ProviderAdapter = {
     dataSent: 'Your script, voice audio, photo and motion description go to the runner at the address you set. At the default address they stay on this computer.',
   },
   check: (ctx) => checked(async () => {
-    const c = connect(ctx); const health = await c.get('/v1/health');
+    const { client: c, base } = connect(ctx); const health = await c.get('/v1/health');
     if (at(health, 'ok') !== true) throw c.fail('unknown', 'Something answered at that address, but it is not a working local runner. Check the address.');
-    const has = await capabilities(c); const version = textAt(health, 'version');
+    const has = await capabilities(c, base); const version = textAt(health, 'version');
     const state = (on: boolean, what: string) => `${what}: ${on ? 'ready' : 'not set up'}.`;
     return [`Connected${version ? ` to version ${c.clean(version)}` : ''}.`, state(has.voice, 'Voice'), state(has.talkingPhoto, 'Talking photo'), ...has.notices].join(' ');
   }),
   availableStages: async (ctx) => {
-    const has = await capabilities(connect(ctx));
+    const { client: c, base } = connect(ctx); const has = await capabilities(c, base);
     return [...(has.voice ? ['voice' as const] : []), ...(has.talkingPhoto ? ['talking-photo' as const] : [])];
   },
-  prepare: async (ctx) => { await capabilities(connect(ctx)); },
-  notices: () => licences,
+  prepare: async (ctx) => { const { client: c, base } = connect(ctx); await capabilities(c, base); },
+  notices: () => currentLimits().notices,
   voice, talkingPhoto,
 };

@@ -1,6 +1,6 @@
 /** Pure timing maths for playback and export. */
 import type { Project, TakeSegment } from '@openheygen/contracts';
-import { sceneDuration } from './captions.ts';
+import { sceneDuration, sceneWords } from './captions.ts';
 import { isTakeCurrent } from './hash.ts';
 
 export interface Clip { sceneIndex: number; /** Seconds from the start of the scene and of the project. */ inScene: number; start: number; duration: number; segment: TakeSegment | null }
@@ -36,7 +36,8 @@ export function speechRanges(project: Project, joinGap = 1.2): Array<{ start: nu
   const ranges: Array<{ start: number; end: number }> = [];
   project.scenes.forEach((scene, i) => {
     if (!scene.take) return;
-    const words = scene.take.words.length ? scene.take.words : [{ start: 0, end: scene.take.durationSec }];
+    const timed = scene.audioAssetId && scene.captionTiming ? sceneWords(scene) : scene.take.words;
+    const words = timed.length ? timed : [{ start: 0, end: scene.take.durationSec }];
     for (const w of words) {
       const start = sceneStarts[i]! + w.start; const end = sceneStarts[i]! + w.end; const last = ranges.at(-1);
       if (last && start - last.end < joinGap) last.end = Math.max(last.end, end); else ranges.push({ start, end });

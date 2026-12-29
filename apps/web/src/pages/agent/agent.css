@@ -32,6 +32,7 @@ body:has(.ag) { background: light-dark(#fdfdfd, var(--bg)); }
 @media (max-width: 599px) { .ag-row > div { grid-template-columns: minmax(0, 1fr); } }
 .ag-chat { max-height: 230px; overflow: auto; display: grid; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ag-chat b { margin-inline-end: 10px; }
+.ag-prompts { display: flex; flex-wrap: wrap; gap: 8px; }
 .ag-tiles button[aria-pressed=true] { outline: 3px solid #00c4ff; outline-offset: 2px; }
 
 .ag-history { display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:10px; margin:20px auto; }

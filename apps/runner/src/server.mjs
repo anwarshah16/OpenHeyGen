@@ -33,7 +33,8 @@ async function readBody(req, limit) {
   for await (const c of req.iterator({ destroyOnReturn: false })) { if ((size += c.length) > limit) throw tooBig(); chunks.push(c); }
   return Buffer.concat(chunks, size);
 }
-const clean = (s) => s.replace(/[\0-\x08\x0b-\x1f\x7f]/g, ' ').trim();
+// Forms send each line break as CR LF. Count and pass it on as one character.
+const clean = (s) => s.replace(/\r\n/g, '\n').replace(/[\0-\x08\x0b-\x1f\x7f]/g, ' ').trim();
 
 /** Combines all voice plugins into one list. The page sends the combined id back. */
 function voiceTable(plugins) {
@@ -48,6 +49,9 @@ export function createRunner({ token, version, webRoot, home, allowOrigins = [],
   const photoPlugin = plugins.find((p) => p.stage === 'talking-photo' && (!talkingPhoto || p.id === talkingPhoto)) ?? null;
   const voices = voiceTable(voicePlugins);
   let port = 0;
+  // Each upload is held in memory, up to LIMITS.upload, until its form has been read.
+  let uploads = 0;
+  const MAX_UPLOADS = 2;
 
   const json = (res, status, body) => { const b = Buffer.from(JSON.stringify(body)); res.writeHead(status, { 'content-type': 'application/json', 'content-length': b.length }); res.end(b); };
   async function sendFile(res, { path, mime }) {
@@ -55,18 +59,53 @@ export function createRunner({ token, version, webRoot, home, allowOrigins = [],
     await pipeline(createReadStream(path), res);
   }
 
+  /** Reads the whole form, checks it and queues the job. */
+  async function acceptPhoto(req, res, type) {
+    let form; const raw = await readBody(req, LIMITS.upload);
+    try { form = await new Response(raw, { headers: { 'content-type': type } }).formData(); } catch { throw bad('The upload could not be read. Try again.'); }
+    const permitted = form.get('permitted') === 'true';
+    const durationSec = Number(form.get('durationSec'));
+    if (photoPlugin.requiresPermission) {
+      if (!permitted) throw bad('Confirm permission for the portrait and recording first.');
+      const { minSeconds, maxSeconds } = photoPlugin.limits;
+      if (!Number.isFinite(durationSec) || durationSec < minSeconds || durationSec > maxSeconds)
+        throw bad(`Send a recording between ${minSeconds} and ${maxSeconds} seconds long.`);
+    }
+    const read = async (name, kind) => {
+      const f = form.get(name);
+      if (!(f instanceof Blob) || !f.size) throw bad(`The ${name} is missing.`);
+      const bytes = Buffer.from(await f.arrayBuffer()); const known = identify(bytes, kind);
+      if (!known) throw bad(kind === 'image' ? 'The photo must be a PNG, JPEG or WebP file.' : 'The audio must be a WAV, MP3, M4A, AAC, FLAC, Ogg or WebM file.', 415);
+      return { bytes, name: `${name}.${known.ext}` };
+    };
+    const photo = await read('photo', 'image'); const audio = await read('audio', 'audio');
+    if (photo.bytes.length > LIMITS.photo) throw bad(`The photo is too large. The limit is ${LIMITS.photo / MB} MB.`, 413, 'too-large');
+    const resolution = form.get('resolution') ?? '720p'; const prompt = form.get('prompt') ?? '';
+    if (!['480p', '720p'].includes(resolution)) throw bad('Resolution must be 480p or 720p.');
+    const motion = typeof prompt === 'string' ? clean(prompt) : null;
+    if (motion === null || motion.length > LIMITS.prompt) throw bad(`The motion prompt can have up to ${LIMITS.prompt} characters.`);
+    const id = jobs.start(photoPlugin, async ({ dir, signal }) => {
+      const paths = { photo: join(dir, photo.name), audio: join(dir, audio.name) };
+      await writeFile(paths.photo, photo.bytes, { mode: 0o600 }); await writeFile(paths.audio, audio.bytes, { mode: 0o600 });
+      const progress = note => { if (!signal.aborted) jobs.get(id).note = note; };
+      return runPlugin(photoPlugin, { ...paths, resolution, prompt: motion, permitted, durationSec }, { dir, signal, progress });
+    });
+    json(res, 202, { id });
+  }
+
   const routes = {
     ...podcastRoutes({ home, jobs, json, readBody }),
     'GET /v1/health': (req, res) => json(res, 200, { ok: true, version }),
     'GET /v1/capabilities': (req, res) => {
+      const activeVoicePlugins = voicePlugins.filter((p) => p.voices.length > 0);
       const notice = (list) => list.filter((p) => p.license.commercialUse !== true).map((p) => `${p.name}: ${p.license.notice ?? 'commercial use is not confirmed.'}`).join(' ') || undefined;
       json(res, 200, {
-        voice: { available: voices.size > 0, maxChars: voices.size ? Math.min(...voicePlugins.map((p) => p.limits.maxChars)) : 0, notice: notice(voicePlugins) },
+        voice: { available: activeVoicePlugins.length > 0, maxChars: activeVoicePlugins.length ? Math.min(...activeVoicePlugins.map((p) => p.limits.maxChars)) : 0, notice: notice(activeVoicePlugins) },
         talkingPhoto: { available: photoPlugin !== null, minSeconds: photoPlugin?.limits.minSeconds ?? 0, maxSeconds: photoPlugin?.limits.maxSeconds ?? 0,
           ...(photoPlugin?.requiresPermission ? { requiresPermission: true } : {}), notice: notice(photoPlugin ? [photoPlugin] : []) },
       });
     },
-    'GET /v1/voices': (req, res) => json(res, 200, { voices: [...voices].map(([id, { voice: v }]) => ({ id, name: v.name, language: v.language, gender: v.gender })) }),
+    'GET /v1/voices': (req, res) => json(res, 200, { voices: [...voices].map(([id, { voice: v }]) => ({ id, name: v.name, language: v.language, gender: v.gender, age: v.age, style: v.style, use: v.use })) }),
 
     'POST /v1/voice': async (req, res) => {
       if (!/^application\/json\b/i.test(req.headers['content-type'] ?? '')) throw bad('Send JSON.', 415);
@@ -89,35 +128,9 @@ export function createRunner({ token, version, webRoot, home, allowOrigins = [],
       if (jobs.isFull(photoPlugin)) throw bad('Too many jobs are waiting. Try again when some have finished.', 429, 'busy');
       const type = req.headers['content-type'] ?? '';
       if (!/^multipart\/form-data\b/i.test(type)) throw bad('Send a form with a photo and an audio file.', 415);
-      let form; const raw = await readBody(req, LIMITS.upload);
-      try { form = await new Response(raw, { headers: { 'content-type': type } }).formData(); } catch { throw bad('The upload could not be read. Try again.'); }
-      const permitted = form.get('permitted') === 'true';
-      const durationSec = Number(form.get('durationSec'));
-      if (photoPlugin.requiresPermission) {
-        if (!permitted) throw bad('Confirm permission for the portrait and recording first.');
-        const { minSeconds, maxSeconds } = photoPlugin.limits;
-        if (!Number.isFinite(durationSec) || durationSec < minSeconds || durationSec > maxSeconds)
-          throw bad(`Send a recording between ${minSeconds} and ${maxSeconds} seconds long.`);
-      }
-      const read = async (name, kind) => {
-        const f = form.get(name);
-        if (!(f instanceof Blob) || !f.size) throw bad(`The ${name} is missing.`);
-        const bytes = Buffer.from(await f.arrayBuffer()); const known = identify(bytes, kind);
-        if (!known) throw bad(kind === 'image' ? 'The photo must be a PNG, JPEG or WebP file.' : 'The audio must be a WAV, MP3, M4A, AAC, FLAC, Ogg or WebM file.', 415);
-        return { bytes, name: `${name}.${known.ext}` };
-      };
-      const photo = await read('photo', 'image'); const audio = await read('audio', 'audio');
-      if (photo.bytes.length > LIMITS.photo) throw bad(`The photo is too large. The limit is ${LIMITS.photo / MB} MB.`, 413, 'too-large');
-      const resolution = form.get('resolution') ?? '720p'; const prompt = form.get('prompt') ?? '';
-      if (!['480p', '720p'].includes(resolution)) throw bad('Resolution must be 480p or 720p.');
-      if (typeof prompt !== 'string' || prompt.length > LIMITS.prompt) throw bad(`The motion prompt can have up to ${LIMITS.prompt} characters.`);
-      const id = jobs.start(photoPlugin, async ({ dir, signal }) => {
-        const paths = { photo: join(dir, photo.name), audio: join(dir, audio.name) };
-        await writeFile(paths.photo, photo.bytes, { mode: 0o600 }); await writeFile(paths.audio, audio.bytes, { mode: 0o600 });
-        const progress = note => { if (!signal.aborted) jobs.get(id).note = note; };
-        return runPlugin(photoPlugin, { ...paths, resolution, prompt: clean(prompt), permitted, durationSec }, { dir, signal, progress });
-      });
-      json(res, 202, { id });
+      if (uploads >= MAX_UPLOADS) throw bad('Too many uploads are running at once. Try again in a moment.', 429, 'busy');
+      uploads++;
+      try { await acceptPhoto(req, res, type); } finally { uploads--; }
     },
   };
 
@@ -127,7 +140,8 @@ export function createRunner({ token, version, webRoot, home, allowOrigins = [],
     if (req.method !== 'GET') throw bad('This address does not accept that kind of request.', 405, 'method');
     if (!wantsResult) return json(res, 200, { status: job.status, error: job.error, progress: job.progress, note: job.status === 'running' ? job.note : undefined });
     if (job.status !== 'done') throw bad(job.error ?? 'The result is not ready yet.', 409, 'not-ready');
-    await sendFile(res, job.result);
+    const release = jobs.hold(job);
+    try { await sendFile(res, job.result); } finally { release(); }
   }
 
   async function handle(req, res) {

@@ -197,7 +197,7 @@ export function VoiceCard({ id, text, onText }: { id: string; text: string; onTe
       ctx.signal.throwIfAborted()
       // A deliberate second take requests new speech. Reuse the last recording for local adjustments.
       const next = blob ? { key: '', parts: [] } : cache
-      const { count, estimate, make } = narration(stage, directed, words, next, spokenLanguage)
+      const { count, estimate, make } = narration(stage, directed, words, next, spokenLanguage, source.credentials)
       if (!count && !next.parts.length) throw Error('Enter words before adding a pause.')
       if (
         count &&

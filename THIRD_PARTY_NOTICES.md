@@ -12,7 +12,7 @@ The [full browser notices](apps/web/public/third-party-notices.txt) ship with th
 | Illustrated presenters | DiceBear (MIT). The Avataaars entry in the browser notices includes separate terms for the artwork. |
 | Media and animation | MP4Box.js (BSD-3-Clause), mp4-muxer, webm-muxer and Tween.js (MIT), [SpeexDSP and its WebAssembly wrapper](scripts/licenses/speex.txt) (BSD-3-Clause and MIT) |
 | Browser models | Transformers.js (Apache-2.0), [ONNX Runtime](scripts/licenses/onnxruntime.txt) (MIT) and its [consolidated notices](scripts/licenses/onnxruntime-third-party.txt) |
-| Adapted code | [OpenFal media export](scripts/licenses/openfal.txt) and [OpenHiggsfield speech processing](scripts/licenses/kokoro.txt) (Apache-2.0), [rembg preprocessing](scripts/licenses/rembg.txt) and [massless downloads](scripts/licenses/massless.txt) (MIT) |
+| Adapted code | [OpenFal media export](scripts/licenses/openfal.txt) and [OpenHiggsfield speech processing](scripts/licenses/kokoro.txt) (Apache-2.0), [misaki](https://github.com/hexgrad/misaki) pronunciation rules and the [g2p_en](https://github.com/Kyubyong/g2p) word guesser, both rewritten in [offline voices](apps/runner/plugins/kokoro) (Apache-2.0), [rembg preprocessing](scripts/licenses/rembg.txt) and [massless downloads](scripts/licenses/massless.txt) (MIT) |
 
 The [notice generator](scripts/notices.mjs) reads installed packages and [preserved licence files](scripts/licenses/). After changing a browser dependency, update its entry and run `npm run notices` from the repository root.
 

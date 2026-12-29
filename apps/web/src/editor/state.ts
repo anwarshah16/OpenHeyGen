@@ -93,8 +93,10 @@ export class EditorState {
       const index = p.scenes.findIndex((s) => s.id === id);
       const scene = p.scenes[index];
       if (!scene) return p;
-      const next = typeof patch === 'function' ? patch(scene) : { ...scene, ...patch };
+      let next = typeof patch === 'function' ? patch(scene) : { ...scene, ...patch };
       if (next === scene) return p;
+      // Caption times belong to one recording.
+      if (next.audioAssetId !== scene.audioAssetId) next = { ...next, captionTiming: null };
       return { ...p, scenes: p.scenes.with(index, rebaseCues(scene, next, options?.caret)) };
     }, options);
   }

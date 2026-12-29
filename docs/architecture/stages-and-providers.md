@@ -11,11 +11,11 @@ The [adapter registry](../../packages/providers/src/index.ts) connects these sou
 | Still photo | | The photo stays still | | | | Nothing to collect |
 | Kokoro English | English | | | | | Generate a new take |
 | SmolLM2 English | | | English draft | | | Start a new draft |
-| Local avatar runner | Through a plugin, or macOS voices | Through a plugin | | | | Collects the same job |
+| Local avatar runner | English after `npm run voices`, macOS voices, or through a plugin | Through a plugin | | | | Collects the same job |
 | Image runner | | | | | ComfyUI or a session with fal or Replicate | Check provider history before retrying a paid request |
 | ImagineArt | | 1 to 60 seconds, 480p or 720p | | | Yes | Collects the same video job |
 | ElevenLabs | Yes, with word timing | | | | | Asks before sending again |
-| OpenAI-compatible server | Yes | | Yes | Yes | | Asks before sending again |
+| OpenAI-compatible server | Yes, except from OpenAI itself | | Yes | Yes | | Asks before sending again |
 | fal | Two speech models | Up to 60 seconds with the default model | | | | Collects the same video job |
 
 [SmolLM2 English](../local-writer.md) may need a 367 MB download. [Browser dependencies](../production-dependencies.md) explains how the writing and transcription workers are packaged.
@@ -43,7 +43,7 @@ Review your account’s current pricing before starting a job. Generating narrat
 
 - **ImagineArt** uses the [official SDK](https://github.com/imagine-art/imagine-js) inside the paired local runner. The browser reads public prices without a key and stores returned media. Cancel stops polling. Accepted jobs can still be billed.
 - **fal's default model** ignores movement directions. The app says so and leaves them out.
-- **OpenAI-compatible servers** vary in their speech models and available voices. Choose a model your server offers.
+- **OpenAI-compatible servers** vary in their speech models and available voices. Choose a model your server offers. OpenAI shuts down `tts-1`, `tts-1-hd` and `gpt-4o-mini-tts` on 6 January 2027, and their replacement does not run on `/audio/speech` ([OpenAI's list](https://developers.openai.com/api/docs/deprecations)). The app therefore does not use OpenAI's own address for voices. Scripts and translation still work there.
 - **Replicate** uses the [image runner adapter](../../packages/providers/src/adapters/image-runner.ts). Use [Start with provider](../provider-keys.md#use-your-own-provider-account) in packages that include the shortcut or [launch from source](../local-models.md#run-the-latest-launcher-from-source). Choose Replicate for that session.
 - **Browser access** depends on the provider and the website origin. A successful connection check does not guarantee that uploads and generation are available.
 

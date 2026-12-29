@@ -7,7 +7,7 @@ import { draftProject } from '../../pages/common/projects.ts';
 import { brandRule, checkPresenters } from '../../pages/brand/policy.ts';
 import { currentTeam } from '../../pages/team/client.ts';
 import { parseScript } from '../../pages/common/script-text.ts';
-import { podcastfyDialogue, reviewDialogue, turns } from './script.ts';
+import { namedDialogue, podcastfyDialogue, reviewDialogue, turns } from './script.ts';
 
 export interface Speaker {
   name: string;
@@ -64,7 +64,10 @@ export async function readDialogue(file: File) {
 
 /** Some script sources supply unlabeled spoken sentences. Alternate only those drafts. */
 export function writerDialogue(scenes: string[]) {
-  const lines = podcastfyDialogue(scenes.join('\n')).split(/\n+/).map(s => s.trim()).filter(Boolean);
+  let draft = podcastfyDialogue(scenes.join('\n'));
+  // Some writers name the speakers. A draft with more names is labelled below, for the person to review.
+  try { draft = namedDialogue(draft).text; } catch { /* more than two names */ }
+  const lines = draft.split(/\n+/).map(s => s.trim()).filter(Boolean);
   if (!lines.length) throw Error('No script came back. Try a more specific topic.');
   if (lines.some(line => /^(?:\*\*)?(?:host|guest)(?:\*\*)?\s*:/i.test(line))) return lines.join('\n');
   const parts = lines.length === 1 && typeof Intl.Segmenter !== 'undefined'
@@ -75,6 +78,7 @@ export function writerDialogue(scenes: string[]) {
 
 export function episodeScenes(episode: Episode, picture?: string) {
   const lines = turns(episode.script);
+  const names = namedDialogue(episode.script).names.map(name => /^(host|guest)$/i.test(name) ? '' : name);
   const long = lines.findIndex(line => line.text.length > 200_000);
   if (long !== -1) throw Error('Split turn ' + (long + 1) + ' into shorter turns of up to 200,000 characters.');
   if (episode.scene.length > 10_000) throw Error('Shorten the presenter movement to 10,000 characters.');
@@ -99,11 +103,11 @@ export function episodeScenes(episode: Episode, picture?: string) {
         ? { mode: 'closeup', radius: 0, scale: 1, x: .5, y: .5, speechMotion: 'lively' }
         : { mode: 'circle', radius: 0, scale: .85, x: .5, y: .43, speechMotion: 'lively' };
     scene.elements.push({ type: 'text', id: crypto.randomUUID(), name: 'Speaker',
-      text: (who.id ? who.name : line.speaker ? 'Guest' : 'Host').slice(0, 70),
+      text: (names[line.speaker] || (who.id ? who.name : line.speaker ? 'Guest' : 'Host')).slice(0, 70),
       x: .05, y: .05, w: .9, h: .1, size: 30, weight: 600, from: 0, to: 1, color: '#ffffff', background: '#172031',
       align: 'center' });
   }
-  return {lines, project};
+  return {lines, project, names};
 }
 
 export function buildEpisode(episode: Episode, picture?: string) {
@@ -112,7 +116,7 @@ export function buildEpisode(episode: Episode, picture?: string) {
 
 /** Use the same speech splitting, voice binding and animation quote as Studio. */
 export function episodeReview(episode: Episode, voice: BoundProvider | null, face: BoundProvider | null) {
-  const {lines, project} = episodeScenes(episode);
+  const {lines, project, names} = episodeScenes(episode);
   const samples: [Scene?, Scene?] = [];
   let seconds = 0;
   const estimates = project.scenes.map((scene, i) => {
@@ -124,7 +128,7 @@ export function episodeReview(episode: Episode, voice: BoundProvider | null, fac
     return estimateScene(scene, voice, animation, episode.quality);
   });
   const count = lines.length;
-  return {lines, samples, count, seconds, cost: describeCost(totalCost(estimates), count)};
+  return {lines, samples, names, count, seconds, cost: describeCost(totalCost(estimates), count)};
 }
 
 export async function episodeProject(store: StudioStore, episode: Episode, signal: AbortSignal) {

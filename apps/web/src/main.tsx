@@ -25,7 +25,7 @@ setBrowserSpeechEngine(async request => {
 setPitchProcessor(async (...args) => (await import('./lib/voice/direction.ts')).stretchSpeech(...args));
 setSpeakerSource(async avatar => (await import('./pages/avatars/illustration.ts')).loadIllustration(avatar));
 setPronouncer((text,language,provider)=>pronunciations(termStore.get(),language,provider)(text));
-document.title = BRAND.name;
+document.title = `${BRAND.name}: ${BRAND.tagline}`;
 const renderMode=location.origin==='http://127.0.0.1' && location.hash==='#/render' &&
   (window as Window & { studioRenderMode?: string }).studioRenderMode;
 if (renderMode && ['plan','webm','mp4'].includes(renderMode)) {
