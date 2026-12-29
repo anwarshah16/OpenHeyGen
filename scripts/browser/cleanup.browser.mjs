@@ -61,6 +61,7 @@ test('Studio can apply an enhanced recording, undo it, and retain the permission
   await expect(scene).toContainText('Voice.wav');
   await button(page,'Redo').click();
   await button(page,/Save now/).click();
+  await expect(button(page,'Saved in this browser. Save now')).toBeVisible();
   await page.reload();
   await expect(scene).toContainText('Voice cleaned.wav');
 });

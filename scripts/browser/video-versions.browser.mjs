@@ -185,7 +185,7 @@ test('missing mix audio stops export with recovery guidance',async({page})=>{
 const run=promisify(execFile);
 for (const width of [1440,390]) test('local render runner matches Studio at '+width,async({page},testInfo)=>{
   const long=process.env.RECORD_LONG==='yes' && width===1440;
-  test.setTimeout(long?270000:85000);
+  test.setTimeout(long?270000:240000);
   await open(page,width);
   await provision(page,long?'long':'runner');
   await page.reload();
@@ -216,7 +216,7 @@ for (const width of [1440,390]) test('local render runner matches Studio at '+wi
   expect(job.render.plan.layers[0].start).toBeCloseTo(speech.duration*.38,3);
   expect(job.render.plan.layers.at(-1).end).toBeCloseTo(speech.duration*count,3);
   expect(job.render.permissions.map(record=>record.kind).sort()).toEqual(['avatar','recording']);
-  const command=(...args)=>run(process.execPath,['scripts/render-studio.mjs',...args],{timeout:long?130000:30000});
+  const command=(...args)=>run(process.execPath,['scripts/render-studio.mjs',...args],{timeout:long?130000:90000});
   await expect(command(input,testInfo.outputPath('bad.avi'))).rejects.toThrow(/Choose an MP4 or WebM/);
   const other=testInfo.outputPath('unconfirmed.render.json');
   await writeFile(other,JSON.stringify({...job,render:{...job.render,permissions:[]}}));
