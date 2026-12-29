@@ -181,7 +181,7 @@ export function useVideoTranslation(targets: string[], incoming: ReturnType<type
         <h2>{media.name}</h2>
         <Button disabled={locked} onClick={remove}>Choose something else</Button>
       </div>
-      <SourceTiming key={url} media={media} />
+      <SourceTiming key={`timing:${url}`} media={media} />
       <video controls playsInline src={url || undefined} ref={video}
         onPause={() => { sampleEnd.current = undefined; }}
         onTimeUpdate={e => {
@@ -189,7 +189,7 @@ export function useVideoTranslation(targets: string[], incoming: ReturnType<type
         }}
         onLoadedMetadata={e => { e.currentTarget.currentTime = draft.value.position; }}
         style={{ width: '100%', maxHeight: 360, background: '#111', borderRadius: 12 }}/>
-      <Visuals key={target + url} video={video} media={media} regions={regions ?? []} paint={paintText} from={from} target={target}
+      <Visuals key={`visuals:${target}:${url}`} video={video} media={media} regions={regions ?? []} paint={paintText} from={from} target={target}
         onEdit={value => draft.set(previous => ({...previous, titles: {...titles, [target]: value}}))}
         disabled={busy || rendering || recordingVoices} onBusy={setDrawing}/>
       <div className="pg-row">
@@ -205,7 +205,7 @@ export function useVideoTranslation(targets: string[], incoming: ReturnType<type
         {!cues.length && <Button disabled={locked}
           onClick={() => reset([{ start: 0, end: media.seconds, text: '' }])}>Type a voiceover</Button>}
       </div>
-      <CaptionTranscription key={url} media={media} task={transcription} locked={locked} language={original}
+      <CaptionTranscription key={`captions:${url}`} media={media} task={transcription} locked={locked} language={original}
         onWords={(words, language) => draft.replace(previous => ({ ...previous, transcript: { words, language } }))}
         onCues={lines => reset(spokenCues(lines))}/>
       <ModelStorage busy={locked}/>
