@@ -37,7 +37,7 @@ test('clips keep framing, caption edits, batch and playhead, and export the actu
   await expect(button(page,'Export batch')).toBeVisible();
   await expect.poll(()=>page.locator('.cl-film video').evaluate(el=>el.currentTime)).toBeCloseTo(.2,1);
   await button(page,'Export batch').click();
-  const link = page.locator('.mg-result a[download]');
+  const link = page.getByRole('link',{name:'Download',exact:true});
   await expect(link).toBeVisible({timeout:30000});
   const download = page.waitForEvent('download');
   await link.click();

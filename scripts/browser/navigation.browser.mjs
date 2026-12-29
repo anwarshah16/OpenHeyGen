@@ -29,7 +29,7 @@ for(const width of [1440,390]) {
       await expect(button(page,'Hide the Home menu')).toBeFocused();
     }
     const rail=page.getByRole('navigation',{name:'Main',exact:true});
-    expect(await rail.getByRole('link').allTextContents()).toEqual(phone?['Home','Avatar','Scene planner','Apps','Projects']:['Home','Avatar','Brand','Apps','Projects']);
+    expect(await rail.getByRole('link').allTextContents()).toEqual(phone?['Home','Avatar','Scene planner','Apps','Projects','Rates']:['Home','Avatar','Brand','Apps','Projects','Rates']);
     await rail.getByRole('link',{name:'Apps',exact:true}).click();
     await expect(page).toHaveURL(/#\/apps$/);
     if(phone) await expect(drawer).toBeVisible();

@@ -140,8 +140,9 @@ test('automatic writing setup selects browser inference but does not download or
   await expect(page.locator('main')).toContainText('367 MB');
   await page.getByRole('link',{name:'Draft a script',exact:true}).click();
   await expect(page).toHaveURL(/#\/agent$/);
-  await expect(page.locator('.ag-note')).toContainText('Free on this device.');
-  await expect(page.locator('.ag-note')).not.toContainText('cost is not known');
+  await expect(page.locator('.ag-below .ag-note')).toContainText('Free on this device.');
+  await expect(page.locator('.ag-card .ag-note')).toBeVisible();
+  await expect(page.locator('.ag-note').filter({hasText:/cost is not known|does not report a price/})).toHaveCount(0);
 });
 
 test('the real WASM worker rejects an invalid local model before inference',async({page})=>{

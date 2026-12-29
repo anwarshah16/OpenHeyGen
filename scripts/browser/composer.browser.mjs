@@ -89,12 +89,12 @@ test('mobile navigation keeps Home and Ask Vee reachable by keyboard across layo
   const ask = button(page, 'Ask Vee');
   await expect(ask).toBeInViewport({ ratio: 1 });
   await ask.press('Enter');
-  await expect(page.getByRole('dialog', { name: 'Not built yet' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Vee', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(ask).toBeFocused();
 
   await page.setViewportSize({ width: 1024, height: 640 });
-  await expect(page.getByRole('navigation', { name: 'Workspace tools' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Main', exact: true })).toBeVisible();
   await page.setViewportSize({ width: 320, height: 640 });
   await expect(home).toBeVisible();
   await expect(page.getByRole('dialog', { name: 'Menu', exact: true })).toHaveCount(0);
@@ -191,6 +191,7 @@ test('the active homepage example opens a real illustrated Studio project with e
   await expect(page.getByRole('button', { name: 'Text: A quieter morning', exact: true })).toBeAttached();
   await words.nth(1).fill('A fresh cup, ready before sunrise.');
   await button(page, /Save now/).click();
+  await expect(button(page, 'Saved in this browser. Save now')).toBeVisible();
   await page.reload();
   await expect(words.nth(1)).toHaveValue('A fresh cup, ready before sunrise.');
 });

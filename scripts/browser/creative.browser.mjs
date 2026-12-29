@@ -106,7 +106,7 @@ test('declining the image account cost creates no job and keeps the description'
   const modal=page.waitForEvent('dialog');
   const pending=button(page,'Generate').click();
   const dialog=await modal;
-  expect(dialog.message()).toMatch(/fal.*may be charged/);
+  expect(dialog.message()).toMatch(/^Send this description to fal via image runner\?[^]*accept any charges/);
   await dialog.dismiss();
   await pending;
   await expect(prompt).toHaveValue('Quiet afternoon');
@@ -134,7 +134,7 @@ for(const width of [1440,390])test('image menu lists ready sources and selects a
   await opener.click();
   const menu=page.locator('.cm-list-image');
   await expect(menu).toBeVisible();
-  await expect(menu.getByText(/May charge your account/)).toBeVisible();
+  await expect(menu.getByText(/Check the price in your provider account/)).toBeVisible();
   await expect(menu.getByRole('button',{name:/fal via image runner/})).toHaveAttribute('aria-pressed','true');
   await menu.getByRole('button',{name:/Z-Image Turbo/}).click();
   await expect(page.getByRole('link',{name:'Z-Image Turbo',exact:true})).toBeVisible();

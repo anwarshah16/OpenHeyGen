@@ -44,7 +44,8 @@ for(const width of [1440,390]){
     const volume=avatar.getByRole('slider',{name:'Volume',exact:true});
     await expect(speed).toBeInViewport();
     await expect(volume).toBeInViewport();
-    expect((await speed.boundingBox()).y).toEqual((await volume.boundingBox()).y);
+    // Speech controls sit in two columns: speed shares its row with pitch.
+    expect((await speed.boundingBox()).y).toEqual((await avatar.getByRole('slider',{name:'Pitch',exact:true}).boundingBox()).y);
     await speed.press('ArrowRight');
     await volume.press('ArrowLeft');
     await expect(speed).toHaveValue('1.05');

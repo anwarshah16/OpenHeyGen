@@ -311,17 +311,26 @@ for(const width of [1440,390]) {
       await page.setViewportSize({width,height:860});
       const preferredProvider=name.toLowerCase();
       const ready=name==='Replicate';
+      // With ImagineArt connected, Studio also reads the public price list. That request must stay anonymous.
+      const prices=[];
+      await page.route('https://api.imagine.art/v1/**',async route=>{
+        const req=route.request();
+        prices.push([req.method(),await req.headerValue('authorization'),req.postData()]);
+        return route.fulfill({status:503,headers:{'access-control-allow-origin':'*'}});
+      });
       const calls=await launch(page,ready,{first:true,override:{preferredProvider,providers:['imagineart','fal','replicate'],comfy:ready}});
       await expect(page.getByRole('heading',{name:'Use '+name+' for images?'})).toBeVisible();
       await expect(page.getByText(/may charge your account/)).toBeVisible();
       expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
       if(process.env.RECORD_PROVIDER==='yes' && ready)await page.screenshot({path:'docs/screens/provider-ready-'+width+'.jpg',quality:88});
       await page.getByRole('link',{name:'Create an image',exact:true}).click();
-      await expect(page.getByRole('link',{name:name+' via image runner',exact:true})).toBeVisible();
+      await expect(page.getByRole('link',{name:name==='ImagineArt'?name:name+' via image runner',exact:true})).toBeVisible();
       await expect(page.getByText(/may be charged to your account/)).toBeVisible();
       await page.getByLabel('Describe your image').fill('A barn at sunrise');
       await expect(button(page,'Generate')).toBeEnabled();
       expect(calls.map(([path])=>path)).toEqual(['/status']);
+      expect(prices.length).toBeGreaterThan(0);
+      for(const read of prices)expect(read).toEqual(['GET',null,null]);
       const stored=await page.evaluate(()=>JSON.stringify([sessionStorage,localStorage]));
       expect(stored).not.toContain('launcher-test');
       expect(stored).not.toContain('image-runner-'+preferredProvider);
