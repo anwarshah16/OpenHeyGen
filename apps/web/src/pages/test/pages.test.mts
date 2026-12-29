@@ -1,10 +1,10 @@
 import 'fake-indexeddb/auto';
 import type { Avatar, Project } from '@openheygen/contracts';
-import { hasConsent, openStore, sceneInputHash, type StudioStore } from '@openheygen/studio-core';
+import { checkReferences, hasConsent, openStore, references, sceneInputHash, type StudioStore } from '@openheygen/studio-core';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { consentFrom, NO_CONSENT } from '../avatars/consent.tsx';
 import { fileName, relativeTime } from '../common/format.ts';
-import { draftProject, duplicateProject, isReady, projectAssetIds, removeUnusedAssets } from '../common/projects.ts';
+import { deleteForEver, draftProject, duplicateProject, isReady, projectAssetIds, removeUnusedAssets, removeVideoFiles } from '../common/projects.ts';
 import { chunkSentences, parseScript, titleFrom } from '../common/script-text.ts';
 import { exportProject, importProject, parseProjectFile } from '../projects/project-file.ts';
 import { templates } from '../templates-data.ts';
@@ -97,6 +97,23 @@ describe('projects', () => {
     await store.projects.remove(copy.id); await removeUnusedAssets(store, ids);
     expect(await store.assets.get(ids[0]!)).toBeUndefined();
     expect(await store.assets.list()).toHaveLength(1);
+  });
+  it('keeps the recording a saved video needs until that video is deleted too', async () => {
+    const { project } = await sample(store);
+    const consent = { basis: 'self' as const, attestedAt: 5, derivatives: true };
+    const original = { ...await store.addAsset({ kind: 'audio', name: 'my voice', blob: new Blob(['voice']) }), consent };
+    const cleaned = { ...await store.addAsset({ kind: 'audio', name: 'my clean voice', blob: new Blob(['clean']) }), consent: { ...consent, derivedFrom: original.id }, ownerId: project.id };
+    await store.assets.put({ ...original, ownerId: project.id }); await store.assets.put(cleaned);
+    const file = await store.addAsset({ kind: 'video', name: 'film', blob: new Blob(['film']) });
+    project.scenes[0]!.audioAssetId = cleaned.id;
+    await store.projects.put({ ...project, trashedAt: 1 });
+    const video = { id: 'film', projectId: project.id, assetId: file.id, title: 'Film', mimeType: 'video/webm', durationSec: 1, createdAt: 1, permissions: { ...references(project), avatars: [] } };
+    await store.exports.put(video);
+    await deleteForEver(store, [project.id]);
+    expect(await store.projects.get(project.id)).toBeUndefined();
+    await expect(checkReferences(store, video.permissions)).resolves.toBeUndefined();
+    await store.exports.remove(video.id); await removeVideoFiles(store, video);
+    for (const { id } of [original, cleaned, file]) expect(await store.assets.get(id)).toBeUndefined();
   });
   it('is ready only while takes match', async () => { const { project } = await sample(store); expect(await isReady(project)).toBe(true); project.scenes[0]!.script = 'Changed.'; expect(await isReady(project)).toBe(false); });
   it('clears takes and recordings in a translated copy', async () => {

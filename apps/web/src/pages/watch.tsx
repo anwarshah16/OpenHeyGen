@@ -10,7 +10,7 @@ import { Published } from './watch/published.tsx';
 import { blank, insights, recordPlay, reviews, type Review } from './watch/reviews.ts';
 import { CardMenu } from './common/card-menu.tsx';
 import { clock, download, fileName } from './common/format.ts';
-import { removeUnusedAssets } from './common/projects.ts';
+import { removeVideoFiles } from './common/projects.ts';
 import { Loading } from './common/ui.tsx';
 import { useTask } from './common/use-task.ts';
 import { saveAudio, saveFrame, saveVideo, videoBlob } from './videos/file.ts';
@@ -73,7 +73,7 @@ export default function Watch() {
     catch { setRemoved(false); throw Error('The video could not be deleted. Reload and try again.'); }
     save(blank());
     try {
-      await removeUnusedAssets(store, [video.assetId]);
+      await removeVideoFiles(store, video);
       toast(`Deleted "${video.title}"`);
     } catch { toast('Video removed from the library. Its file may still take up space in this browser.'); }
     go('videos');

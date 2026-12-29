@@ -10,7 +10,7 @@ import { useApp, useAssetUrl, useCollection, useProjects } from '../services.tsx
 import { CardMenu } from './common/card-menu.tsx';
 import { clock, relativeTime } from './common/format.ts';
 import { LibraryCard } from './common/project-card.tsx';
-import { removeUnusedAssets } from './common/projects.ts';
+import { removeVideoFiles } from './common/projects.ts';
 import { Loading, Page, SearchBox } from './common/ui.tsx';
 import { useUndo } from './common/undo.tsx';
 import { useTask } from './common/use-task.ts';
@@ -23,7 +23,7 @@ export default function Videos() {
   const [managing, manage] = useState(false);
   const remove = (v: ExportedVideo) => task.run(async () => {
     await store.exports.remove(v.id);
-    undo.offer({ label: `Deleted "${v.title}"`, key: v.id, undo: () => store.exports.put(v), finish: () => { localStorage.removeItem('ov.review.' + v.id); return removeUnusedAssets(store, [v.assetId]); } });
+    undo.offer({ label: `Deleted "${v.title}"`, key: v.id, undo: () => store.exports.put(v), finish: () => { localStorage.removeItem('ov.review.' + v.id); return removeVideoFiles(store, v); } });
   });
   const shown = videos?.filter((v) => v.title.toLowerCase().includes(query.trim().toLowerCase())).sort((a, b) => b.createdAt - a.createdAt);
   if (id) return <Page title="Video collection" className="pg-lib pg-wide"><CollectionPlayer key={id} id={id} /></Page>;
