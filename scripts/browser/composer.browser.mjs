@@ -94,6 +94,8 @@ test('mobile navigation keeps Home and Ask Vee reachable by keyboard across layo
   await expect(ask).toBeFocused();
 
   await page.setViewportSize({ width: 1024, height: 640 });
+  // The phone menu is also called Main, so wait until its button is gone.
+  await expect(button(page, 'Open menu')).toBeHidden();
   await expect(page.getByRole('navigation', { name: 'Main', exact: true })).toBeVisible();
   await page.setViewportSize({ width: 320, height: 640 });
   await expect(home).toBeVisible();

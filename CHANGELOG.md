@@ -34,6 +34,10 @@ The first stable release. OpenHeyGen is free and open source under Apache 2.0.
 - Long narration is split into parts the provider accepts, and the voice cost follows the chosen model. ([#94](https://github.com/imagine-art/OpenHeyGen/pull/94), [#69](https://github.com/imagine-art/OpenHeyGen/pull/69))
 - The local runner stops cleanly, limits uploads and no longer returns results from a job that timed out. ([#1](https://github.com/imagine-art/OpenHeyGen/pull/1), [#60](https://github.com/imagine-art/OpenHeyGen/pull/60), [#92](https://github.com/imagine-art/OpenHeyGen/pull/92))
 - Added local rendering from saved Studio files, and a batch can resume after an interruption.
+- A finished video keeps the recordings it needs when you delete its project, so you can still download, share and translate it.
+- Translations you are checking stay on screen when the project changes in another tab.
+- Escape closes only the front window, and a menu no longer closes by itself just after scrolling.
+- Translate shows its source video tools once instead of twice.
 - The launcher asks for a provider key in a private prompt and keeps it only for that session.
 
 [Everything since the last release](https://github.com/imagine-art/OpenHeyGen/compare/studio-2026.12.29...v1.0.0)
