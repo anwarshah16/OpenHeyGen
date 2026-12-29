@@ -40,7 +40,7 @@ async function provision(page,mode){
         }
         if (face) {
           const file=new Blob([Uint8Array.from(atob(face),c=>c.charCodeAt(0))],{type:'font/woff2'});
-          tx.objectStore('brandKits').put({id:'kit',name:'Test font',createdAt:0,colors:[],logoAssetId:null,
+          tx.objectStore('brandKits').put({id:'kit',name:'Test font',createdAt:0,colors:['#191919'],logoAssetId:null,
             fonts:{Title:{id:'runner-test',name:'Test face',file}}});
           project.brandKitId='kit';
           s.elements.push({id:'words-layer',type:'text',text:'Field notes',font:'Title',name:'Title',size:45,

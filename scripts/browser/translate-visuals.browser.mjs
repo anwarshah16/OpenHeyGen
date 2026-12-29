@@ -5,9 +5,9 @@ import { button, expect, test } from './fixtures.mjs';
 test('translated picture text changes only the selected pixels and ships the exact source in a playable archive',async({page})=>{
   test.setTimeout(60000);
   await page.goto('./#/translate');
-  await button(page,'Try a sample clip').click();
+  await button(page,'Try an example video').click();
   await expect(page.locator('.tr-card video')).toHaveJSProperty('videoWidth',1280);
-  await page.locator('.tr-visuals summary').click();
+  await page.getByText('Replace text in the picture',{exact:true}).click();
   await button(page,'Add text box').click();
   const text=page.getByLabel('Replacement text');
   await text.fill('Una pausa junto al mar');
@@ -39,9 +39,10 @@ test('translated picture text changes only the selected pixels and ships the exa
   await button(page,'Redo').click();
   await expect(text).toHaveValue('Una pausa junto al mar');
   await button(page,'Save draft').click();
-  await expect(page.getByText('Draft saved in this browser.')).toBeVisible();
+  await expect(page.getByText('Saved in this browser',{exact:true})).toBeVisible();
   await page.reload();
-  await button(page,'Open saved draft').click();
+  // The saved draft opens by itself, with its one text box.
+  await expect(page.getByText('Replace text in the picture · 1',{exact:true})).toBeVisible();
   await expect(text).toHaveValue('Una pausa junto al mar');
   const event=page.waitForEvent('download');
   await button(page,'Download player ZIP').click();
