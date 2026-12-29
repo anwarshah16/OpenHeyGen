@@ -23,10 +23,10 @@ for (const width of [1440,390]) test('interactive branch editing and keyboard pr
   await compose(page,width);
   await button(page,'Add button').click();
   await expect(page.getByRole('switch',{name:/Wait for click/})).toBeDisabled();
-  await page.getByLabel('Jump to',{exact:true}).selectOption({index:0});
+  await page.getByRole('combobox',{name:'Jump to',exact:true}).selectOption({index:0});
   await expect(page.getByText('Loop',{exact:true})).toBeVisible();
   await expect(page.getByText('Skipped',{exact:true})).toBeVisible();
-  await page.getByLabel('Jump to',{exact:true}).selectOption({index:1});
+  await page.getByRole('combobox',{name:'Jump to',exact:true}).selectOption({index:1});
   await expect(page.getByText('Loop',{exact:true})).toHaveCount(0);
   await button(page,'Test interactions').click();
   const dialog = page.getByRole('dialog');
@@ -84,7 +84,7 @@ for (const version of ['1.2','2004']) test('SCORM '+version+' import, seek, scor
   const legacy = version === '1.2';
   await generate(page);
   await page.getByText('SCORM course',{exact:true}).click();
-  await page.getByLabel('Learning system',{exact:true}).selectOption(version);
+  await page.getByRole('combobox',{name:'Learning system',exact:true}).selectOption(version);
   await page.getByRole('slider',{name:/Complete after/}).fill('60');
   let update;
   if (!legacy) {
@@ -108,7 +108,12 @@ for (const version of ['1.2','2004']) test('SCORM '+version+' import, seek, scor
     const path=new URL(route.request().url()).pathname.split('/').pop();
     if(path==='start')return route.fulfill({contentType:'text/html',body:'<script src="runtime.js"></script><main></main>'});
     const type={js:'application/javascript',webm:'video/webm',mp4:'video/mp4',json:'application/json',html:'text/html'}[path.split('.').pop()];
-    return route.fulfill({contentType:type,body:path==='runtime.js'?runtime:files[path]??update[path]});
+    const body=path==='runtime.js'?runtime:Buffer.from(files[path]??update[path]);
+    // Like a real server, send parts of the video on request. Without that, Chrome cannot seek.
+    const part=/^bytes=(\d+)-(\d*)$/.exec(await route.request().headerValue('range')??'');
+    if(!part)return route.fulfill({contentType:type,body});
+    const from=Number(part[1]),to=part[2]?Number(part[2]):body.length-1;
+    return route.fulfill({status:206,contentType:type,headers:{'accept-ranges':'bytes','content-range':`bytes ${from}-${to}/${body.length}`},body:body.subarray(from,to+1)});
   });
   await page.goto('./lms/start');
   const start=async saved => {
