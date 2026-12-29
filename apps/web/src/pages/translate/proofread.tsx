@@ -12,7 +12,7 @@ import { termStore } from '../glossary/terms.ts';
 import { VoiceDialog } from '../voices/dialog.tsx';
 import { SpeakerFace } from './speaker-face.tsx';
 import { findSpeakers, suggestSpeakers } from './speakers.ts';
-import { addDialogue, assignVoice, changeCue, combine, divide, dubPlan, type DubCue, type DubOptions } from './dubbing.ts';
+import { addDialogue, assignVoice, canDivide, changeCue, combine, divide, dubPlan, type DubCue, type DubOptions } from './dubbing.ts';
 import { BackgroundAudio } from './background-audio.tsx';
 import { LipSync } from './lipsync.tsx';
 import { renderMix } from './dub-mix.ts';
@@ -182,7 +182,7 @@ export function Proofread({ rows, media, language, edit, disabled, seek, onBusy,
             <input type="number" min={0} max={media.seconds} step=".001" disabled={busy || row.locked}
               value={Number(row[k].toFixed(3))} onChange={e => patch(i, { [k]: Number(e.target.value) })} />
           </label>)}
-          <Button variant="quiet" disabled={busy || row.locked || !!row.recording || !/\S\s+\S/.test(row.text) || row.end - row.start < .2 || rows.length >= 1000} onClick={() => edit(divide(rows, i))}>Split</Button>
+          <Button variant="quiet" disabled={busy || row.locked || !!row.recording || !canDivide(row.text) || row.end - row.start < .2 || rows.length >= 1000} onClick={() => edit(divide(rows, i))}>Split</Button>
           <Button variant="quiet" disabled={busy || row.locked || rows[i+1]?.locked || row.speaker !== rows[i+1]?.speaker || !rows[i+1] || !!row.recording || !!rows[i+1]?.recording || row.end > (rows[i+1]?.start ?? 0)} onClick={() => edit(combine(rows, i))}>Merge next</Button>
         </div>
         <div className="pg-row">

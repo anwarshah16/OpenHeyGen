@@ -6,7 +6,7 @@ import { branches, interactivePage } from '../../editor/interactive.ts';
 import { colorGrade, crop, frame, identity, neutral, saveLook } from '../avatars/appearance.ts';
 import { exportProject, importProject, parseProjectFile } from '../projects/project-file.ts';
 import { translatedCopy } from '../translate/copy.ts';
-import { combine, divide, dubPlan, type DubCue } from '../translate/dubbing.ts';
+import { canDivide, combine, divide, dubPlan, type DubCue } from '../translate/dubbing.ts';
 
 describe('appearance', () => {
   it('preserves RGBA when neutral and grades only RGB for changes', () => {
@@ -97,6 +97,15 @@ describe('review and dub', () => {
     expect(split[0]).toEqual({ ...row, text: 'Hello', end: 1.625 });
     expect(split[1]).toEqual({ ...row, text: 'guest', start: 1.625 });
     expect(combine(split, 0)).toEqual([row]);
+  });
+  it('splits and rejoins a cue written without spaces', () => {
+    const chinese = { ...row, text: '今天天气很好，我们去公园。' };
+    expect(canDivide(chinese.text)).toBe(true);
+    const split = divide([chinese], 0);
+    expect(split).toHaveLength(2);
+    expect(split.map((cue) => cue.text).join('')).toBe(chinese.text);
+    expect(combine(split, 0)).toEqual([chinese]);
+    expect(canDivide('Hello')).toBe(false);
   });
   it('never discards a recording during structural edits', () => {
     const list = [row, { ...row, start: 4, end: 5, recording: clip }];

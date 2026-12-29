@@ -8,7 +8,7 @@ import { convert } from '../../modules/common/convert.ts';
 import { useToolDraft } from '../common/tool-draft.ts';
 import { subtitles } from '../translate/timed.ts';
 import { handVideo } from '../translate/transfer.ts';
-import { divide, combine } from '../translate/dubbing.ts';
+import { canDivide, divide, combine } from '../translate/dubbing.ts';
 import { download, fileName } from '../common/format.ts';
 import { useTask } from '../common/use-task.ts';
 import { Heading } from './tools.tsx';
@@ -337,7 +337,7 @@ function CaptionEditor({ media, url, draft, changeVideo }: {
                     Seek
                   </Button>
                   <Button
-                    disabled={rows.length >= 1000 || !(c.end - c.start >= 0.2) || !c.text.trim().match(/\s/)}
+                    disabled={rows.length >= 1000 || !(c.end - c.start >= 0.2) || !canDivide(c.text)}
                     onClick={() => set(divide(rows.with(i, { start: c.start, end: c.end, text: c.text }), i))}
                   >
                     Split

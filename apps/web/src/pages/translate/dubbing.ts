@@ -1,4 +1,5 @@
 import type { VoiceChoice, VoiceRequest } from '@openheygen/contracts';
+import { joinWords, tokenize } from '@openheygen/studio-core';
 import type { Cue } from '../../modules/clipping/segments.ts';
 
 export interface DubOptions {
@@ -43,18 +44,21 @@ export function changeCue(cue: DubCue, part: Partial<DubCue>): DubCue {
   return next;
 }
 
+export const canDivide = (text: string) => tokenize(text).length > 1;
+
 /** Structure changes leave other rows and their recordings alone. */
 export function divide(rows: DubCue[], index: number): DubCue[] {
   const cue = rows[index];
   if (!cue || cue.locked || cue.recording || cue.end - cue.start < 0.2 || rows.length >= 1000) return rows;
-  const words = cue.text.trim().split(/\s+/u);
+  const words = tokenize(cue.text);
   if (words.length < 2) return rows;
-  const offset = Math.ceil(words.length / 2);
+  const { offset } = words[Math.ceil(words.length / 2)]!;
+  const clean = (text: string) => text.trim().replace(/\s+/gu, ' ');
   const middle = Math.round((cue.start + cue.end) * 500) / 1000;
   return [
     ...rows.slice(0, index),
-    { ...cue, end: middle, text: words.slice(0, offset).join(' ') },
-    { ...cue, start: middle, text: words.slice(offset).join(' ') },
+    { ...cue, end: middle, text: clean(cue.text.slice(0, offset)) },
+    { ...cue, start: middle, text: clean(cue.text.slice(offset)) },
     ...rows.slice(index + 1),
   ];
 }
@@ -64,7 +68,7 @@ export function combine(rows: DubCue[], index: number): DubCue[] {
   if (!cue || !next || cue.locked || next.locked || cue.speaker !== next.speaker || cue.recording || next.recording || cue.end > next.start) return rows;
   return [
     ...rows.slice(0, index),
-    { ...cue, end: next.end, text: (cue.text + ' ' + next.text).trim() },
+    { ...cue, end: next.end, text: joinWords([cue.text, next.text]).trim() },
     ...rows.slice(index + 2),
   ];
 }
