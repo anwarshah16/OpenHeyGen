@@ -167,6 +167,16 @@ describe('scripts', () => {
   it('reads the words of Markdown links, not their addresses', () => {
     expect(parseScript('See [our guide](https://example.com/a_(b)) today. ![logo](logo.png)', 'a.md')).toEqual(['See our guide today.']);
   });
+  it('reads Markdown emphasis as plain words', () => {
+    expect(parseScript('This is *really* important, and _so_ is this. Use ***both***, **one** or ~~neither~~.', 'a.md')).toEqual(['This is really important, and so is this. Use both, one or neither.']);
+    expect(parseScript('Keep snake_case_name, 2 * 3 * 4, a*b*c and _ alone _ as they are.', 'a.md')).toEqual(['Keep snake_case_name, 2 * 3 * 4, a*b*c and _ alone _ as they are.']);
+    expect(parseScript('* *First* point\n* Second _point_', 'a.md')).toEqual(['First point Second point']);
+  });
+  it('leaves out underlined Markdown headings, code samples and comments', () => {
+    expect(parseScript('Launch notes\n============\n\nWelcome to the launch.', 'a.md')).toEqual(['Welcome to the launch.']);
+    expect(parseScript('Run this:\n\n```js\nconst a = *b*;\n# not a heading\n```\n\n<!-- cut this\npart -->Then stop.', 'a.md')).toEqual(['Run this:', 'Then stop.']);
+    expect(parseScript('Type ```npm test``` in a line and the words stay.', 'a.md')).toEqual(['Type npm test in a line and the words stay.']);
+  });
   it('makes a title', () => { expect(titleFrom('  Hello there, everyone.\nMore')).toBe('Hello there, everyone'); expect(titleFrom('')).toBe('Untitled Video'); });
 });
 

@@ -34,7 +34,15 @@ export function parseScript(text: string, name = ''): string[] {
     });
     return chunkSentences(decodeEntities(spoken.join(' ').replace(/<[^>]*>|\{\\[^}]*\}/g, '')).replace(/\s+/g, ' '));
   }
-  if (/\.(md|markdown)$/i.test(name)) return paragraphs(clean.replace(/!\[[^\]]*\]\((?:[^()\n]|\([^()\n]*\))*\)/g, '').replace(/\[([^\]]*)\]\((?:[^()\n]|\([^()\n]*\))*\)/g, '$1').replace(/^#{1,6}\s.*$/gm, '\n').replace(/^[ \t]*([-*_])([ \t]*\1){2,}[ \t]*$/gm, '\n').replace(/^[ \t]*[-*+>][ \t]+/gm, '').replace(/(\*\*|__|`)/g, ''));
+  if (/\.(md|markdown)$/i.test(name)) return paragraphs(clean
+    // A code sample and a note to the author are not narration. Both go before anything inside them is read as Markdown.
+    .replace(/^(```|~~~)[^\n]*\n[^]*?^\1[ \t]*$/gm, '\n').replace(/<!--[^]*?-->/g, '')
+    .replace(/!\[[^\]]*\]\((?:[^()\n]|\([^()\n]*\))*\)/g, '').replace(/\[([^\]]*)\]\((?:[^()\n]|\([^()\n]*\))*\)/g, '$1')
+    // A heading is left out, whether it is marked with # or underlined with ===.
+    .replace(/^#{1,6}\s.*$/gm, '\n').replace(/^[^\n]+\n[ \t]*=+[ \t]*$/gm, '\n')
+    .replace(/^[ \t]*([-*_])([ \t]*\1){2,}[ \t]*$/gm, '\n').replace(/^[ \t]*[-*+>][ \t]+/gm, '').replace(/(\*\*|__|~~|`)/g, '')
+    // One * or _ around words is emphasis. Inside a word or between spaces it is part of the text, as in snake_case and 2 * 3.
+    .replace(/(?<![\p{L}\p{N}*])\*(?=\S)([^*\n]*?\S)\*(?![\p{L}\p{N}*])/gu, '$1').replace(/(?<![\p{L}\p{N}_])_(?=\S)([^_\n]*?\S)_(?![\p{L}\p{N}_])/gu, '$1'));
   return paragraphs(clean);
 }
 export function titleFrom(text: string): string {
