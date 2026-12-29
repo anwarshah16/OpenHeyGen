@@ -34,6 +34,12 @@ describe('English speech', () => {
     ['1st 2nd 3rd 8th 12th 20th 101st', 'first second third eighth twelfth twentieth one hundred first'],
     ['007 1234567890123456', 'zero zero seven one two three four five six seven eight nine zero one two three four five six'],
     ['Café — don’t', "Cafe, don't"],
+    ['COVID-19, an F-16 and the top-10 list', 'COVID nineteen, an F sixteen and the top ten list'],
+    ['It is -5 outside, or 3 - 5', 'It is minus five outside, or three - five'],
+    ['Open 9am to 5 pm', 'Open nine AM to five PM'],
+    ['9:00pm, 10:05am and 7:30 PM', 'nine PM, ten oh five AM and seven thirty PM'],
+    ['9:00 a.m. Sharp', 'nine AM. Sharp'],
+    ['I am 5 and I am here at 7:00', "I am five and I am here at seven o'clock"],
   ])('normalizes %s', (text, expected) => expect(normalize(text)).toBe(expected));
 
   it('uses the first pronunciation, stress, rhotic vowels, single-token affricates and diphthongs', () => {
@@ -44,6 +50,10 @@ describe('English speech', () => {
     expect(sentences("Don’t! Film's. Church’s. U.S. AI. Phozink.", words))
       .toEqual(['dˈOnt!', 'fˈɪlmz.', 'ʧˈɜɹʧɪz.', 'jˈu ˈɛs ˈA ˈI.', 'fˈɑzɪnk.']);
     expect(sentences('blave. shayling. zzt.', words)).toEqual(['blˈAv.', 'ʃˈAlɪŋ.', 'zˈi zˈi tˈi.']);
+  });
+  it('says the letters of am after a time, and the word everywhere else', () => {
+    const known = new Map([...words, ['am', 'ˈæm']]);
+    expect(sentences('I am up at 9am.', known)).toEqual(['I ˈæm ˈʌp ˈæt nˈIn ˈA ˈɛm.']);
   });
   it('keeps all the words in long input and handles an oversized word', () => {
     const lines = sentences('Hello.\n' + 'film '.repeat(400) + 'world!', words);

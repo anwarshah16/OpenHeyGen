@@ -39,7 +39,11 @@ export function normalize(text: string) {
       const stop = /^\s+[A-Z][a-z]|^\s*$/.test(source.slice(at + raw.length));
       return ' ' + key.replaceAll('.', '').toUpperCase() + (stop ? '.' : ' ');
     })
-    .replace(/\b(\d{1,2}):([0-5]\d)\b/g, (_, h: string, m: string) => h + (m === '00' ? " o'clock" : (m.startsWith('0') ? ' oh ' : ' ') + Number(m)))
+    // "9am" and "9:00pm" are times. In capitals the letters are said one by one, and not as the word "am".
+    .replace(/\b(\d{1,2}(?::[0-5]\d)?) ?([ap])m\b/gi, (_, time: string, half: string) => time + ' ' + half.toUpperCase() + 'M')
+    .replace(/\b(\d{1,2}):([0-5]\d)\b(?= *([AP]M\b)?)/g, (_, h: string, m: string, half?: string) => h + (m === '00' ? (half ? '' : " o'clock") : (m.startsWith('0') ? ' oh ' : ' ') + Number(m)))
+    // The hyphen in "COVID-19" or "top-10" joins a name to its number. It is not a minus sign.
+    .replace(/(?<=[a-z])-(?=\d)/gi, ' ')
     .replace(/(?<!\d)-?\$?\d+(?:,\d{3})*(?:\.\d+)?(?:st\b|nd\b|rd\b|th\b|%)?/gi, numberWords)
     .replace(/\.{3,}/g, '…').replaceAll('&', ' and ').replaceAll('+', ' plus ').replace(/[–—]/g, ',').replace(/\n+/g, '\n').replace(/[^\S\n]+/g, ' ').replace(/ ([.!?,;:])/g, '$1').trim();
 }
