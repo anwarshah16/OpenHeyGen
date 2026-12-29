@@ -47,7 +47,7 @@ test('sign up, share a draft, invite a guest, discuss a scene and sync a Studio 
     await expect(guest.getByText(/Ask a team administrator/)).toBeVisible();
     await owner.reload();
     await owner.getByText('Projects · team editors',{exact:true}).click();
-    await owner.getByLabel('bea · guest').check();
+    await owner.locator('details').filter({hasText:'Projects · team editors'}).getByLabel('bea · guest').check();
     await press(owner,'Save folder');
     await expect(owner.getByText('Folder access saved.')).toBeVisible();
     await owner.goto(origin+'/#/projects');
