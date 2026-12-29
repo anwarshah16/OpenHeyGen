@@ -29,6 +29,15 @@ test('incomplete timestamps and edited captions keep all the words in an animate
   ]);
 });
 
+test('shows one word at a time in captions written without spaces', () => {
+  for (const text of ['今天天气很好，我们去公园。', '今日は公園へ行きます。', 'วันนี้อากาศดีมาก']) {
+    const beats = wordBeats({ start: 0, end: 4, text });
+    expect(beats.length, text).toBeGreaterThan(2);
+    expect(beats.map(beat => beat.text).join('')).toBe(text);
+    expect(beats.at(-1)!.end).toBe(4);
+  }
+});
+
 test('preview and video can draw the chosen font, color, size and line at the right instant', () => {
   const painted: unknown[] = [];
   const ctx = {

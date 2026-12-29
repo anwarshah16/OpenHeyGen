@@ -1,5 +1,6 @@
 import { FRAME_SIZE, type Aspect } from '@openheygen/contracts';
 import type { CaptionWord } from '@openheygen/providers';
+import { tokenize } from '@openheygen/studio-core';
 import { captionColors, paintCaptions, type Cue } from '../../modules/clipping/segments.ts';
 import { dimensions } from '../../modules/common/convert.ts';
 import type { Media } from '../../modules/common/files.tsx';
@@ -111,9 +112,9 @@ export function wordBeats(line: CaptionLine): Cue[] {
     if (beats.every(word => Math.round(word.end * 1000) > Math.round(word.start * 1000))) return beats;
   }
   const speaker = line.text.match(/^Speaker \d+ · /)?.[0] ?? '';
-  const words = line.text.slice(speaker.length).trim().split(/\s+/);
+  const words = tokenize(line.text.slice(speaker.length));
   const at = (i: number) => line.start + (line.end - line.start) * i / words.length;
-  return words.map((text, i) => ({ text: speaker + text, start: at(i), end: at(i + 1) }));
+  return words.map(({ text }, i) => ({ text: speaker + text, start: at(i), end: at(i + 1) }));
 }
 
 /** A still frame can span many words. Include the end too, so text disappears in silent gaps. */
