@@ -111,6 +111,11 @@ function Translator({
   const pending = languages.filter((l) => !results.some((r) => r.language === l));
   const stale =
     results.length > 0 && (revision !== project?.updatedAt || results.some((r) => r.texts.length !== lines.length));
+  // The project can change in another tab during the review. Keep the version under review, so the checked words stay on screen.
+  const checked = useRef<{ project: Project; lines: ReturnType<typeof translationLines> }>(undefined);
+  if (copy && !stale) checked.current = { project: copy, lines };
+  const reviewing = copy && checked.current?.project.id === copy.id ? checked.current : undefined;
+  const warning = useRef<HTMLDivElement>(null);
   const canStart = !stale && !task.busy && !!lines.length && !!pending.length;
   const local = canTranslateHere(original,pending);
   const translate = (manual = false, here = false) =>
@@ -314,9 +319,9 @@ function Translator({
           </section>
           <DataNote stage="translate" />
           {stale ? (
-            <Notice tone="warn">
+            <div ref={warning}><Notice tone="warn">
               The original project changed. Discard the drafts to translate the current version.
-            </Notice>
+            </Notice></div>
           ) : results.length ? (
             <p className="small muted">
               Edits stay in this tab. Save a draft to reopen after closing it. Select a language again to see your edits.{' '}
@@ -418,12 +423,13 @@ function Translator({
           </div>
         </Modal>
       ) : null}
-      {copy && !stale && selected.length ? (
+      {reviewing && selected.length ? (
         <Review
           speed={speed || undefined}
           ref={review}
-          project={copy}
-          lines={lines}
+          project={reviewing.project}
+          lines={reviewing.lines}
+          onStale={stale ? () => warning.current?.scrollIntoView({ block: 'center' }) : undefined}
           results={selected}
           task={task}
           onEdit={(r) => patch({ results: results.map((x) => (x.language === r.language ? r : x)) })}

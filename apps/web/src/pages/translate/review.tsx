@@ -22,13 +22,15 @@ interface ReviewProps {
   speed?: number;
   lines: TranslationLine[];
   results: Result[];
+  /** The project changed since these lines were read. No copy can be made from them. */
+  onStale?: () => void;
   onEdit: (result: Result) => void;
   onSaved: (languages: string[]) => void;
   task: ReturnType<typeof useTask>;
 }
 
 /** Review each language separately, then create independent projects with their original scene links. */
-export function Review({ ref, project, speed, lines, results, onEdit, onSaved, task }: ReviewProps) {
+export function Review({ ref, project, speed, lines, results, onStale, onEdit, onSaved, task }: ReviewProps) {
   const { store, toast } = useApp();
   const { voices, source, loading, error } = useVoices();
   const [open, setOpen] = useState(results[0]!.language);
@@ -142,7 +144,7 @@ export function Review({ ref, project, speed, lines, results, onEdit, onSaved, t
           </p>
         ) : null}
         <div className="pg-row">
-          <Button variant="primary" disabled={task.busy || !!incomplete.length} onClick={() => void create()}>
+          <Button variant="primary" disabled={task.busy || !!incomplete.length} onClick={() => (onStale ? onStale() : void create())}>
             {results.length > 1 ? `Create ${results.length} translated copies` : 'Create translated copy'}
           </Button>
         </div>
