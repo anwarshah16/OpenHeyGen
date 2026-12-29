@@ -28,7 +28,7 @@ test('PowerPoint edits, selected page and picture survive a reload and reach the
   await button(page,'Review slide 2').click();
   const heading = page.getByLabel('Heading',{exact:true});
   await heading.fill('New title');
-  await page.getByLabel('Narration',{exact:true}).fill('Red on the left.');
+  await page.getByRole('textbox',{name:'Narration',exact:true}).fill('Red on the left.');
   await page.getByLabel('Slide length').selectOption('2');
   const placement = page.getByLabel('Picture position');
   await placement.selectOption('left');
@@ -47,7 +47,9 @@ test('PowerPoint edits, selected page and picture survive a reload and reach the
   const movie = page.locator('.mg-result video');
   await expect.poll(()=>movie.evaluate(video=>video.readyState),{timeout:20000}).toBeGreaterThanOrEqual(2);
   expect(await movie.evaluate(video=>video.duration)).toBeCloseTo(2,1);
-  const redChannel = await movie.evaluate(video=>{
+  const redChannel = await movie.evaluate(async video=>{
+    // The movie is below the screen, so ask for a frame before reading its pixels.
+    await new Promise(resolve=>{video.addEventListener('seeked',resolve,{once:true});video.currentTime=1;});
     const canvas=document.createElement('canvas');
     const ctx=canvas.getContext('2d');
     ctx.drawImage(video,0,0,300,150);

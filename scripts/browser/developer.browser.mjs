@@ -45,7 +45,7 @@ test('pair Studio, approve a composition and render a revision with the scoped C
     await modal.getByLabel('Local port').fill(port);
     await modal.getByLabel('Private session code').fill(owner);
     await button(modal,'Pair service').click();
-    await modal.getByLabel('Project',{exact:true}).selectOption({index:1});
+    await modal.getByRole('combobox',{name:'Project',exact:true}).selectOption({index:1});
     await modal.getByLabel('Copy type').selectOption('webm');
     await button(modal,'Send copy').click();
     await expect(button(modal,'Export webm')).toBeVisible();

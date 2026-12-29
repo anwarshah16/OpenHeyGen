@@ -48,7 +48,7 @@ for (const width of [1440,390]) {
     await page.goto('./#/home');
     if (phone) await button(page,'Open menu').click();
     await button(page,'Preferences').click();
-    await page.getByLabel('Language',{exact:true}).selectOption('es');
+    await page.getByRole('combobox',{name:'Language',exact:true}).selectOption('es');
     await expect(page.locator('html')).toHaveAttribute('lang','es');
     await page.keyboard.press('Escape');
     await expect(button(page,'Preferencias')).toBeFocused();
