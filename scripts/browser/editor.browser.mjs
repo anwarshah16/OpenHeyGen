@@ -110,6 +110,8 @@ test('keyboard editing, moving, resizing, layer clipboard and undo retain scene 
   await expect(title).toHaveCount(0);
   await page.keyboard.press('Control+z');
   await expect(title).toBeVisible();
+  // Undo selects the layer again, so the script shows its timing first.
+  await page.locator('#ed-time-from').press('Enter');
   await script(page,2).selectText();
   await script(page,2).press('Control+c');
   await script(page,2).press('Control+v');

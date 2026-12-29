@@ -56,6 +56,7 @@ for (const width of [390, 1440]) {
     await button(page, 'Open in a new Studio project').click();
     await expect(page).toHaveURL(/#\/studio\//);
     await page.reload();
+    if (width === 390) await button(page, 'Canvas').click();
     await expect(page.locator('.ed-stage canvas')).toBeVisible();
     const saved = await page.evaluate(() => new Promise((resolve, reject) => {
       const open = indexedDB.open('ov-studio');

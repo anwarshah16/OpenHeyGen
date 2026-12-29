@@ -66,6 +66,8 @@ test('a repeated word keeps its layer after a script edit, reload and local expo
   await page.reload();
   await expect(button(page, 'Select marker.png')).toHaveAttribute('aria-pressed', 'true');
   await button(page, 'Close Layers').click();
+  // The selected layer is remembered, so the script opens on its timing first.
+  await start.press('Enter');
   await expect(field).toHaveValue(edited);
   await button(page, 'Layers').click();
   await button(page, 'Select marker.png').click();
