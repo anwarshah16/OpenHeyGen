@@ -5,7 +5,8 @@ export function useDialog(open: boolean, onClose: () => void) {
   useEffect(() => { const d = ref.current; if (!d) return; if (open && !d.open) d.showModal(); if (!open && d.open) d.close(); }, [open]);
   // Native close events can arrive after an immediate keyboard reopen.
   return { ref,
-    onCancel:(e:{preventDefault():void})=>{ e.preventDefault();onClose(); },
+    // React also passes on Escape from a dialog inside this one, and a file chooser that was closed.
+    onCancel:(e:{target:EventTarget;preventDefault():void})=>{ if (e.target !== ref.current) return; e.preventDefault();onClose(); },
     onClose:()=>{ if(open && !ref.current?.open) onClose(); },
     onClick: (e: { target: EventTarget }) => { if (e.target === ref.current) onClose(); } };
 }
