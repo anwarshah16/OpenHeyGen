@@ -1,5 +1,6 @@
 import { Check, ChevronDown } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useAnchored } from '../../shell/use-anchored.ts';
 import { useLinger } from '../../shell/use-linger.ts';
 
 interface Props {
@@ -25,12 +26,7 @@ export function Float({ label, name, trigger, className = '', panel: look = '', 
     const room = Math.min(h, up ? over : under); p.style.setProperty('--way', up ? '1' : '-1'); p.style.maxHeight = `${Math.max(120, up ? over : under)}px`;
     p.style.top = `${up ? b.top - gap - room : b.bottom + gap}px`; p.style.left = `${Math.max(edge, Math.min(center ? b.left + (b.width - w) / 2 : b.left, innerWidth - w - edge))}px`;
   };
-  // The panel is fixed to the window, so it would drift away from its button. Scrolling inside it is fine.
-  useEffect(() => {
-    if (!open) return;
-    const hide = (e: Event) => { if (!(e.target instanceof Node && panel.current?.contains(e.target))) panel.current?.hidePopover(); };
-    addEventListener('scroll', hide, true); addEventListener('resize', hide); return () => { removeEventListener('scroll', hide, true); removeEventListener('resize', hide); };
-  }, [open]);
+  useAnchored(open, button, panel);
   const close = () => { panel.current?.hidePopover(); button.current?.focus(); };
   return <>
     <button ref={button} type="button" className={className} aria-label={label} aria-haspopup={role} aria-expanded={open} popoverTarget={id}>{trigger}</button>

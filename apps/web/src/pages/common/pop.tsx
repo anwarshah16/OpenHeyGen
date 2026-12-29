@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
+import { useAnchored } from '../../shell/use-anchored.ts';
 import { useLinger } from '../../shell/use-linger.ts';
 
 const EDGE = 8;
@@ -12,12 +13,7 @@ export function Pop({ label, trigger, className = 'btn', width = 240, end, child
     p.style.left = `${Math.max(EDGE, Math.min(end ? b.right - w : b.left, innerWidth - w - EDGE))}px`;
     p.style.top = `${below + h > innerHeight - EDGE ? Math.max(EDGE, b.top - h - EDGE) : below}px`;
   };
-  // The panel is fixed to the window, so it would drift away from its button. Scrolling inside it is fine.
-  useEffect(() => {
-    if (!open) return;
-    const hide = (e: Event) => { if (!(e.target instanceof Node && panel.current?.contains(e.target))) panel.current?.hidePopover(); };
-    addEventListener('scroll', hide, true); addEventListener('resize', hide); return () => { removeEventListener('scroll', hide, true); removeEventListener('resize', hide); };
-  }, [open]);
+  useAnchored(open, button, panel);
   return <>
     <button ref={button} type="button" className={className} aria-label={label} aria-haspopup="dialog" aria-expanded={open} popoverTarget={id}>{trigger}</button>
     <div ref={panel} id={id} popover="auto" className="pg-menu pg-pop" style={{ width }} role="dialog" aria-label={label} onBeforeToggle={(e) => { if (e.newState === 'open') setOpen(true); }}

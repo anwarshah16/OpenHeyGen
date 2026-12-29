@@ -1,6 +1,7 @@
 /** Menus, small windows and switches that the app pages share. */
 import type { LucideIcon } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { useId, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { useAnchored } from '../../shell/use-anchored.ts';
 import { useLinger } from '../../shell/use-linger.ts';
 import './drop.css';
 
@@ -20,12 +21,7 @@ export function Drop({ label, trigger, className = '', panel: look = '', width, 
     const up = b.top - gap - h; const down = b.bottom + gap; const goUp = above ? up >= EDGE : down + h > innerHeight - EDGE && up >= EDGE;
     p.style.setProperty('--way', goUp ? '1' : '-1'); p.style.left = `${Math.max(EDGE, Math.min(left, innerWidth - w - EDGE))}px`; p.style.top = `${goUp ? up : Math.max(EDGE, Math.min(down, innerHeight - h - EDGE))}px`;
   };
-  // The panel is fixed to the window, so it would drift away from its button. Scrolling inside it is fine.
-  useEffect(() => {
-    if (!open) return;
-    const hide = (e: Event) => { if (!(e.target instanceof Node && panel.current?.contains(e.target))) panel.current?.hidePopover(); };
-    addEventListener('scroll', hide, true); addEventListener('resize', hide); return () => { removeEventListener('scroll', hide, true); removeEventListener('resize', hide); };
-  }, [open]);
+  useAnchored(open, button, panel);
   return <>
     <button ref={button} type="button" className={className} aria-label={label} aria-haspopup="dialog" aria-expanded={open} popoverTarget={id}>{trigger}</button>
     <div ref={panel} id={id} popover="auto" className={`menu dr ${box ? 'dr-box' : ''} ${look}`} style={{ width }} role="dialog" aria-label={label} onBeforeToggle={(e) => { if (e.newState === 'open') { panel.current?.style.setProperty('--way', above ? '1' : '-1'); setOpen(true); } }}
