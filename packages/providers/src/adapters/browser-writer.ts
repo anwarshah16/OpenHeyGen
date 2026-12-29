@@ -10,14 +10,22 @@ export function setBrowserWriter(value:BrowserWriter|undefined) { write = value;
 const id = 'browser-writer';
 const about = 'Your words stay on this device. First use may download 367 MB.';
 const maxChars = 4800;
+/** Titles before a name and dotted initials such as "U.S.". Their dot rarely ends a sentence. */
+const ABBREVIATION = /(?:^|[\s"'“‘«(])(?:(?:Mr|Mrs|Ms|Dr|Prof|St|Mt|Gen|Col|Capt|Lt|Sgt|Sen|Rev|Hon|vs)\.|(?:\p{L}\.){2,})\s*$/u;
 function scenes(text:string) {
   // Preserve explicit paragraph breaks. A short script returned in a single paragraph
   // can still be divided into sentences on the editable storyboard.
+  // A list marker is followed by a space, so "3.5 million" and "-5 degrees" stay whole.
   const rows = text.trim().split(/\n+/).map(row=>row.trim()
-    .replace(/^(?:(?:scene|slide)\s*\d+\s*[.):-]|\d+[.)]|[-*•])\s*/i,'').trim()).filter(Boolean);
+    .replace(/^(?:(?:scene|slide)\s*\d+\s*[.):-]\s*|(?:\d+[.)]|[-*•])\s+)/i,'').trim()).filter(Boolean);
   if (rows.length!==1 || typeof Intl.Segmenter==='undefined') return rows;
-  return [...new Intl.Segmenter('en',{granularity:'sentence'}).segment(rows[0]!)]
-    .map(({segment})=>segment.trim()).filter(Boolean);
+  const sentences:string[] = [];
+  for (const {segment} of new Intl.Segmenter('en',{granularity:'sentence'}).segment(rows[0]!)) {
+    const last = sentences.at(-1);
+    if (last!==undefined && ABBREVIATION.test(last)) sentences[sentences.length-1] = last+segment;
+    else sentences.push(segment);
+  }
+  return sentences.map(sentence=>sentence.trim()).filter(Boolean);
 }
 
 export const browserWriter:ProviderAdapter = {
