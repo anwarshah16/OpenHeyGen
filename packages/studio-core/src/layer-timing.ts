@@ -19,8 +19,11 @@ export function layerTiming(scene: Scene, layer: Pick<SceneElement, 'cue' | 'fro
 /** Match a manual interval to the words it covers. A full-scene edge stays at the scene boundary. */
 export function cueForTiming(scene: Scene, { from, to }: Timing): LayerCue {
   const { words, duration } = scriptTrack(scene);
-  const first = words.findIndex((w) => w.end > from * duration);
-  const last = words.findLastIndex((w) => w.start < to * duration);
+  // A fraction of the scene turned back into seconds can land a hair to either side of the word edge it came from.
+  // Without the slack, a neighbour that only touches that edge joins the cue.
+  const slack = duration * 1e-9;
+  const first = words.findIndex((w) => w.end > from * duration + slack);
+  const last = words.findLastIndex((w) => w.start < to * duration - slack);
   const start = from === 0 || !words.length ? null : first < 0 ? words.length - 1 : first;
   return { start, end: to === 1 || !words.length ? null : Math.max(start ?? 0, last) };
 }

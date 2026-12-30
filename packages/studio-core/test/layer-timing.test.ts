@@ -18,6 +18,20 @@ const take: SceneTake = {
 };
 
 describe('timing a layer against speech', () => {
+  test('Manual and back to Script words keeps the chosen words', () => {
+    // Estimated and many provider word times touch: one word ends at the instant the next begins.
+    const scripts = ['Welcome to the show. Today we talk about rivers, lakes and the sea.', '今天天气很好我们去公园散步', 'One two three four five six seven eight nine ten eleven twelve'];
+    const touching: SceneTake = { ...take, durationSec: 5.143, words: [{ text: '今天', start: 0, end: 1.942 }, { text: '天气', start: 1.942, end: 2.256 }, { text: '很好。', start: 2.256, end: 3.1 }] };
+    const scenes: Scene[] = [...scripts.map((script) => ({ ...createScene(), script })), { ...createScene(), script: '今天天气很好。', take: touching }];
+    for (const s of scenes) {
+      const count = scriptTrack(s).words.length;
+      // The first and the last word are left out: a layer that touches a scene edge is kept at that edge.
+      for (let start = 1; start < count - 1; start++) for (let end = start; end < Math.min(count - 1, start + 3); end++) {
+        const manual = setLayerCue(s, setLayerCue(s, image, { start, end }));
+        expect(cueForTiming(s, manual), `${s.script} ${start} to ${end}`).toEqual({ start, end });
+      }
+    }
+  });
   test('keeps scene edges but drops invalid word positions when applying a layer to another script', () => {
     const source = scene('one two three', { start: 2, end: null });
     const layer = source.elements[0]!;
